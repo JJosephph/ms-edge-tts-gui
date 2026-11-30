@@ -86,6 +86,12 @@
 
 **Edge TTS 语音合成助手**是一款免费、开源的 Windows 桌面软件（GPL-3.0-or-later，开发者 WangYufan）。它把文章、脚本和字幕文稿合成为自然的 MP3 音频，不需要 API Key。软件提供**普通、逐页、逐行**三种工作模式，并支持独立句间停顿、行末真实静音、SRT 字幕、时间轴 JSON、逐句试听高亮、可拖动播放进度和批量 ZIP 导出。界面可随时切换中文和 English，适合旁白制作、视频剪辑、跟读学习和批量配音。
 
+### v1.7.4 更新亮点
+
+- **跟进 edge-tts 上游修复**：依赖锁定为 `edge-tts 7.4.1`。每次开发和打包前会核对 PyPI 正式版；依赖升级后，打包流程会先通过中英文、长文和连续生成实测微软在线 TTS。
+- **如实处理服务端限流**：连接中断与临时限流会自动重试。微软语音服务仍可能返回 HTTP 429，等待时长由服务端和网络状况决定。
+- **覆盖 WebView2 打包**：WebView2 后端打包同样会先检查依赖版本并运行微软在线合成实测。
+
 ### v1.7.2 更新亮点
 
 - **更新检查更稳**：优先读取 GitHub Release 官方跳转地址，不再让每次启动都依赖受限的 GitHub API；只有发现新版本时才读取 API 更新说明，API 受限时仍可直接打开发布页和下载安装包。
@@ -120,6 +126,7 @@
 - **网络保护**：生成前检测服务连接和代理环境变量；长时间无音频数据时会提示重试。
 - **更新检测**：启动时自动检查 GitHub 最新正式版；顶部“检查更新”可手动检查，发现新版本时显示更新内容和下载入口。
 - **三级语音选择**：语音一次性从远端拉取后在本地按 **语言 → 性别 → 音色** 分组（内置分组引擎），不用再大海捞针；默认保留 `en-US-AndrewMultilingualNeural`（英语男声），可随时自选。
+- **德语隐藏音色**：德语分组新增已验证的 `de-DE-KillianNeural`。热门短视频社区音色暂未找到稳定、免费且免 Key 的公开渠道，因此不加入来源列表。
 - **音色自然丰富**：支持几百种语言、数百个音色，男声、女声都非常丰富；无论中文、粤语、英语还是其他外语，都是十分自然的 TTS 朗读，不是机器音——用过 Edge 朗读功能的人都懂。
 - **兼容原工作流**：默认 `en-US-AndrewMultilingualNeural`，语速 `+0%`、音量 `+0%`、音调 `+0Hz`；「恢复初始设置」可一键还原。
 - **不占空间**：生成的音频只保存在一个临时 MP3 里，可自定义目录、打开或清理，关闭软件时自动删除。
@@ -277,7 +284,9 @@ lines_archive.zip
 
 The project is designed as a general-purpose open-source tool with three focused work modes: **Normal** mode for one complete text box, **Page** mode for `[分页]`-separated document batches, and **Line** mode for one audio file per non-empty line. Normal mode also includes an embedded **Batch Upload** workspace: paste text as before, or drop/select multiple files, configure each row independently, generate all files, and export a ZIP. It also supports independent sentence pauses in milliseconds, optional SRT subtitles, timeline JSON, live sentence highlighting, example TXT files, and ZIP export for page, line, or file batches. A **Language → Gender → Voice** cascading picker covers hundreds of voices, while service reachability checks, proxy-aware diagnostics, retry controls, and a non-blocking stall notice help with real-world network conditions.
 
-**v1.7.2 highlights:** Update checks now prefer GitHub's official release redirect instead of consuming the rate-limited API on every launch. Final HTTP 429 notices use a calm yellow warning, release builds run the full test suite first, and the dependency floor now follows `edge-tts>=7.3.0`.
+**v1.7.4 highlights:** The pinned `edge-tts 7.4.1` package is checked against PyPI before development builds, and release packaging runs live English, Chinese, long-text, and consecutive Microsoft synthesis checks. Microsoft can still return HTTP 429; the client retries temporary service failures.
+
+**v1.7.2 highlights:** Update checks now prefer GitHub's official release redirect instead of consuming the rate-limited API on every launch. Final HTTP 429 notices use a calm yellow warning, release builds run the full test suite first, and the dependency floor then followed `edge-tts>=7.3.0`.
 
 **v1.7.1 highlights:** Long silent waits now use a non-blocking `!` notice beside the progress bar instead of a modal that looks like an error. Hover it to keep waiting or retry; doing nothing keeps the current request alive. Connection drops, rate limits, and temporary service errors retry in the background.
 
@@ -331,6 +340,7 @@ After generation, click **Review result** on the main window to preview, proof-r
 | **Generate once, play & save** | Synthesize the full audio a single time, then Play or Save it anytime without re-rendering. While playing, the button turns into a red **Stop** button so the state is always obvious; it restores itself when the audio ends. |
 | **Real progress** | Generation shows live, approximate `0–100%` progress plus received audio size; the bar stays at 100% when finished. |
 | **Multi-level voice picker** | Voices are fetched once and grouped locally into **Language → Gender → Voice** (built-in grouping engine) — no more scrolling a giant list. Male/female voices are rich across hundreds of languages; Chinese, Cantonese, English and more all sound natural, never robotic. |
+| **German hidden voice** | Adds the verified `de-DE-KillianNeural` to the German group. Popular short-video community presets are omitted until a stable, free, no-key public source is confirmed. |
 | **Original workflow compatibility** | Default settings mirror the existing RPA workflow: `en-US-AndrewMultilingualNeural`, rate `+0%`, volume `+0%`, pitch `+0Hz`. |
 | **Timeline JSON + highlight** | Optional one-click toggle on the main UI: saving bundles the MP3 and a `.timeline.json` (each sentence's start/end seconds) into one ZIP, and during Play the sentence being read is highlighted live in the article. A " ? " help button shows a JSON example and a highlight demo. |
 | **Independent sentence pause** | Add silence between sentences in precise milliseconds without changing the voice's speaking rate. The pause is reflected in audio duration, timeline JSON, and SRT timestamps. |
@@ -408,7 +418,9 @@ pip install -r requirements.txt
 python app.py
 ```
 
-On Windows, you can also double-click `run.bat` for first-run setup and launch.
+On Windows, double-click `run.bat` for first-run environment setup. After the
+first launch, use `launch.vbs` for a console-free source launch. Published EXE
+packages are built as windowed applications and do not show a Python console.
 
 ## Using the App
 
@@ -486,6 +498,7 @@ ms-edge-tts-gui/
 ├── assets/                      # Icon and README interface previews
 ├── installer/EdgeTTSGui.iss     # Inno Setup installer definition
 ├── run.bat                      # Windows source launcher
+├── launch.vbs                   # Console-free source launcher
 ├── build_release.bat            # Builds directory app, portable EXE, and installer
 └── .github/workflows/           # Tagged-release automation
 ```

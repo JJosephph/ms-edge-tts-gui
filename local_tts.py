@@ -100,6 +100,10 @@ def is_local_voice(code: object) -> bool:
 
 
 def provider_for_voice(code: object) -> str:
+    # TODO: 网络热门音色（待找到稳定、免费、免 Key 的公开渠道后再启用）
+    # from network_tts import is_network_voice
+    # if is_network_voice(code):
+    #     return "network"
     return PROVIDER_KOKORO if is_local_voice(code) else PROVIDER_EDGE
 
 

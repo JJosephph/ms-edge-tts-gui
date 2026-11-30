@@ -218,6 +218,9 @@ def build_voice_alias_index(
         add(stem, code)
         if locale:
             add(f"{locale}-{stem}", code)
+        add(str(voice.get("FriendlyName") or ""), code)
+        for alias in voice.get("Aliases") or ():
+            add(str(alias), code)
 
     def priority(code: str) -> tuple:
         lower = code.lower()

@@ -1,0 +1,33 @@
+VSVersionInfo(
+  ffi=FixedFileInfo(
+    filevers=(1, 7, 4, 0),
+    prodvers=(1, 7, 4, 0),
+    mask=0x3F,
+    flags=0x0,
+    OS=0x40004,
+    fileType=0x1,
+    subtype=0x0,
+    date=(0, 0)
+  ),
+  kids=[
+    StringFileInfo([
+      StringTable(
+        "080404B0",
+        [
+          StringStruct("CompanyName", "WangYufan"),
+          StringStruct("FileDescription", "Edge TTS 语音合成助手 - 免费开源"),
+          StringStruct("FileVersion", "1.7.4"),
+          StringStruct("InternalName", "EdgeTTSGui"),
+          StringStruct(
+            "LegalCopyright",
+            "Copyright © WangYufan · 免费开源 · GPL-3.0-or-later"
+          ),
+          StringStruct("OriginalFilename", "EdgeTTSGui.exe"),
+          StringStruct("ProductName", "Edge TTS 语音合成助手"),
+          StringStruct("ProductVersion", "1.7.4")
+        ]
+      )
+    ]),
+    VarFileInfo([VarStruct("Translation", [2052, 1200])])
+  ]
+)

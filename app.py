@@ -100,11 +100,12 @@ from page_import import (
 )
 
 APP_NAME = "Edge TTS 语音合成助手"
-APP_VERSION = "1.7.3"
+APP_VERSION = "1.7.4"
 DEVELOPER = "WangYufan"
 DEVELOPER_QQ = "1471056247"
 REPOSITORY_URL = "https://github.com/JJosephph/ms-edge-tts-gui"
 REPOSITORY_DISPLAY = "github.com/JJosephph/ms-edge-tts-gui"
+SUPPORT_URL = "https://edgettsgui.ainav.site/support.html"
 UI_FONT_FAMILY = "Microsoft YaHei UI"
 SYMBOL_FONT_FAMILY = "Segoe UI Symbol"
 LOG_MAX_LINES = 300
@@ -312,12 +313,13 @@ class App(ctk.CTk):
         self._gender_map: dict = {}
         self._selected_voice_code = str(self._settings.get("voice") or DEFAULT_VOICE)
         saved_provider = str(self._settings.get("voice_provider") or "")
-        self._voice_provider = (
-            PROVIDER_KOKORO
-            if saved_provider == PROVIDER_KOKORO
+        if (
+            saved_provider == PROVIDER_KOKORO
             and is_local_voice(self._selected_voice_code)
-            else PROVIDER_EDGE
-        )
+        ):
+            self._voice_provider = PROVIDER_KOKORO
+        else:
+            self._voice_provider = PROVIDER_EDGE
         # The bundled copy is read-only; keep the user-data path separately
         # so a repair download can still target a writable directory.
         self._local_model_repair_dir = model_directory()
@@ -563,6 +565,7 @@ class App(ctk.CTk):
         "open_badge": {"zh": "免费 · 开源", "en": "Free · Open Source"},
         "github_repo": {"zh": "GitHub 仓库", "en": "GitHub"},
         "github_star": {"zh": "GitHub 点赞", "en": "Star on GitHub"},
+        "support_author": {"zh": "赞赏支持", "en": "Support"},
         "settings_short": {"zh": "设置", "en": "Settings"},
         "check_updates": {"zh": "检查更新", "en": "Updates"},
         "update_available_title": {"zh": "发现新版本", "en": "Update Available"},
@@ -1231,6 +1234,7 @@ class App(ctk.CTk):
         ctk.CTkLabel(controls, text=self._t("open_badge"), width=98, height=30, corner_radius=15, fg_color=self._c("star"), text_color=self._c("warning"), font=self._font(size=12, weight="bold")).pack(side="left", padx=(0, 6))
         ctk.CTkButton(controls, text=self._t("github_repo"), width=92, height=30, font=self._font(size=12, weight="bold"), fg_color=self._c("surface_alt"), hover_color=self._c("card_raised"), border_width=1, border_color=self._c("border"), text_color=self._c("accent"), command=lambda: webbrowser.open(REPOSITORY_URL)).pack(side="left", padx=2)
         ctk.CTkButton(controls, text=self._t("github_star"), width=104, height=30, font=self._font(size=12, weight="bold"), fg_color=self._c("star"), hover_color=self._c("star_hover"), border_width=1, border_color=self._c("warning"), text_color=self._c("warning"), command=lambda: webbrowser.open(REPOSITORY_URL)).pack(side="left", padx=2)
+        ctk.CTkButton(controls, text=self._t("support_author"), width=88, height=30, font=self._font(size=12, weight="bold"), fg_color=self._c("surface_alt"), hover_color=self._c("card_raised"), border_width=1, border_color=self._c("warning"), text_color=self._c("warning"), command=lambda: webbrowser.open(SUPPORT_URL)).pack(side="left", padx=2)
         ctk.CTkButton(controls, text=self._t("settings_short"), width=52, height=30, font=self._font(size=12), fg_color=self._c("surface_alt"), hover_color=self._c("card_raised"), text_color=self._c("text"), command=self._show_settings).pack(side="left", padx=(6, 2))
         ctk.CTkButton(controls, text=self._t("check_updates"), width=78, height=30, font=self._font(size=12), fg_color=self._c("surface_alt"), hover_color=self._c("card_raised"), text_color=self._c("text"), command=self._on_check_updates).pack(side="left", padx=2)
         theme_text = self._t("theme_dark") if self._theme == "dark" else self._t("theme_light")
@@ -2353,7 +2357,10 @@ class App(ctk.CTk):
         self._voice_var.set(value)
         if self._voice_preview_state in ("generating", "playing"):
             self._stop_voice_preview()
-        for code in list(self._voice_map) + [voice.code for voice in LOCAL_VOICES]:
+        for code in (
+            list(self._voice_map)
+            + [voice.code for voice in LOCAL_VOICES]
+        ):
             if self._display_name(code) == value:
                 self._selected_voice_code = code
                 break
@@ -2435,6 +2442,8 @@ class App(ctk.CTk):
                 code,
                 self._display_name(code),
                 str(info.get("FriendlyName") or ""),
+                str(info.get("Style") or ""),
+                *[str(alias) for alias in info.get("Aliases") or ()],
                 self._localized_locale(locale),
                 locale,
             )
@@ -2470,7 +2479,10 @@ class App(ctk.CTk):
 
     def _selected_voice(self) -> str:
         value = self._voice_var.get()
-        for code in list(self._voice_map) + [voice.code for voice in LOCAL_VOICES]:
+        for code in (
+            list(self._voice_map)
+            + [voice.code for voice in LOCAL_VOICES]
+        ):
             if self._display_name(code) == value:
                 self._selected_voice_code = code
                 return code
@@ -2529,7 +2541,9 @@ class App(ctk.CTk):
             available = {voice.code for voice in LOCAL_VOICES}
         else:
             available = {
-                code for code in self._voice_map if not is_local_voice(code)
+                code
+                for code in self._voice_map
+                if provider_for_voice(code) == PROVIDER_EDGE
             }
         return len(filter_favorites(self._favorites, available))
 
@@ -2566,9 +2580,10 @@ class App(ctk.CTk):
             )
 
     def _voice_code_for_display(self, value: str) -> str:
-        for code in list(self._voice_map) + [
-            voice.code for voice in LOCAL_VOICES
-        ]:
+        for code in (
+            list(self._voice_map)
+            + [voice.code for voice in LOCAL_VOICES]
+        ):
             if self._display_name(code) == value:
                 return code
         return ""
@@ -2719,7 +2734,9 @@ class App(ctk.CTk):
             available = {voice.code for voice in LOCAL_VOICES}
         else:
             available = {
-                code for code in self._voice_map if not is_local_voice(code)
+                code
+                for code in self._voice_map
+                if provider_for_voice(code) == PROVIDER_EDGE
             }
         codes = filter_favorites(self._favorites, available)
         result = []
@@ -2774,7 +2791,11 @@ class App(ctk.CTk):
             ).split("-", 1)[0].lower()
             for code in filter_favorites(
                 self._favorites,
-                {c for c in self._voice_map if not is_local_voice(c)},
+                {
+                    c
+                    for c in self._voice_map
+                    if provider_for_voice(c) == PROVIDER_EDGE
+                },
             )
         }
         if not languages:
@@ -2794,7 +2815,11 @@ class App(ctk.CTk):
             str((self._voice_map.get(code) or {}).get("Gender") or GENDER_OTHER)
             for code in filter_favorites(
                 self._favorites,
-                {c for c in self._voice_map if not is_local_voice(c)},
+                {
+                    c
+                    for c in self._voice_map
+                    if provider_for_voice(c) == PROVIDER_EDGE
+                },
             )
             if str(
                 (self._voice_map.get(code) or {}).get("EdgeLocale")
@@ -2993,12 +3018,12 @@ class App(ctk.CTk):
             self._provider_var.set(self._provider_label(provider))
 
     def _provider_option(self, provider: str) -> str:
-        label = self._t(
-            "provider_local" if provider == PROVIDER_KOKORO else "provider_edge"
-        )
-        detail = self._t(
-            "provider_local_desc" if provider == PROVIDER_KOKORO else "provider_edge_desc"
-        )
+        if provider == PROVIDER_KOKORO:
+            label_key, detail_key = "provider_local", "provider_local_desc"
+        else:
+            label_key, detail_key = "provider_edge", "provider_edge_desc"
+        label = self._t(label_key)
+        detail = self._t(detail_key)
         return f"{label} · {detail}"
 
     def _provider_label(self, provider: Optional[str] = None) -> str:
@@ -3008,11 +3033,10 @@ class App(ctk.CTk):
         if self._busy:
             self._sync_provider_name(self._voice_provider)
             return
-        provider = (
-            PROVIDER_KOKORO
-            if value == self._provider_option(PROVIDER_KOKORO)
-            else PROVIDER_EDGE
-        )
+        if value == self._provider_option(PROVIDER_KOKORO):
+            provider = PROVIDER_KOKORO
+        else:
+            provider = PROVIDER_EDGE
         if provider == self._voice_provider:
             if provider == PROVIDER_KOKORO:
                 # A model can be installed or moved while the source is
@@ -3120,6 +3144,10 @@ class App(ctk.CTk):
                 lang_combo.configure(state="normal")
             if gender_combo is not None:
                 gender_combo.configure(state="normal")
+        self._set_sentence_pause_controls_enabled(
+            self._sentence_pause_enabled
+        )
+        self._set_line_pause_controls_enabled(self._line_pause_enabled)
         self._update_timeline_availability()
 
     def _update_timeline_availability(self):
@@ -3256,7 +3284,7 @@ class App(ctk.CTk):
                 preferred_codes=(DEFAULT_VOICE, "en-US-AnaNeural", "da-DK-JeppeNeural", "en-NG-AbeoNeural"),
             )
         )
-        count = len(self._voice_map)
+        count = len(normalized)
         langs = len(self._groups_engine.languages())
         zh_count = self._groups_engine.count("zh")
         self.log(f"[语音] 已加载 {count} 个可用语音（{langs} 种语言，其中中文 {zh_count} 个）")
@@ -3800,11 +3828,10 @@ class App(ctk.CTk):
             ),
         )
 
-        preparing = (
-            self._t("local_generating")
-            if cfg.provider == PROVIDER_KOKORO
-            else ("Preparing…" if self._language == "en" else "正在准备…")
-        )
+        if cfg.provider == PROVIDER_KOKORO:
+            preparing = self._t("local_generating")
+        else:
+            preparing = "Preparing…" if self._language == "en" else "正在准备…"
         self._status_label.configure(text=preparing, text_color="#e0af68")
         self._progress.configure(mode="determinate")
         self._progress.set(0)
@@ -4502,7 +4529,10 @@ class App(ctk.CTk):
         )
         voice_value = self._voice_var.get()
         selected_voice = self._selected_voice_code or DEFAULT_VOICE
-        for code in list(self._voice_map) + [voice.code for voice in LOCAL_VOICES]:
+        for code in (
+            list(self._voice_map)
+            + [voice.code for voice in LOCAL_VOICES]
+        ):
             if self._display_name(code) == voice_value:
                 selected_voice = code
                 break
@@ -6626,9 +6656,11 @@ class App(ctk.CTk):
                 "FriendlyName": "Microsoft Abeo Online (Natural) - English (Nigeria)",
             },
         ]
-        rule_voice_map = self._voice_map or {voice["ShortName"]: voice for voice in fallback_voices}
-        rule_engine = self._groups_engine
-        if rule_engine is None or not rule_engine.languages():
+        rule_voice_map = self._voice_map or {
+            voice["ShortName"]: voice for voice in fallback_voices
+        }
+        rule_engine = VoiceGroupingEngine(list(rule_voice_map.values()))
+        if not rule_engine.languages():
             rule_engine = VoiceGroupingEngine(fallback_voices)
             rule_voice_map = {voice["ShortName"]: voice for voice in fallback_voices}
         rule_langs = rule_engine.languages()

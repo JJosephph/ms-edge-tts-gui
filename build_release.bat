@@ -4,6 +4,9 @@ rem SPDX-License-Identifier: GPL-3.0-or-later
 chcp 65001 >nul
 cd /d "%~dp0"
 
+py -3 -m scripts.check_edge_tts
+if errorlevel 1 exit /b 1
+
 set "ISCC="
 if exist "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" set "ISCC=%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe"
 if not defined ISCC if exist "C:\Program Files\Inno Setup 6\ISCC.exe" set "ISCC=C:\Program Files\Inno Setup 6\ISCC.exe"
@@ -25,9 +28,14 @@ if not exist ".venv\Scripts\python.exe" (
 )
 
 ".venv\Scripts\python.exe" -m pip install -r requirements-dev.txt
+if errorlevel 1 exit /b 1
 
 echo Running tests...
 ".venv\Scripts\python.exe" -m unittest discover -s tests -v
+if errorlevel 1 exit /b 1
+
+echo Testing live Microsoft speech synthesis...
+".venv\Scripts\python.exe" -m scripts.smoke_edge_tts
 if errorlevel 1 exit /b 1
 
  echo Preparing bundled Chinese voice model...
@@ -35,12 +43,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\prepare_model.ps1"
 if errorlevel 1 exit /b 1
 
  echo Building application directory...
-".venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean --onedir --windowed --name "EdgeTTSGui" --icon "assets\app.ico" --add-data "assets\app.ico;assets" --add-data "vendor\models\kokoro-v1.1-zh;models\kokoro-v1.1-zh" --collect-all tkinterdnd2 --collect-all sherpa_onnx --hidden-import docx --hidden-import pypdf --hidden-import miniaudio --hidden-import lameenc --hidden-import cffi --hidden-import _cffi_backend app.py
+".venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean --onedir --windowed --name "EdgeTTSGui" --icon "assets\app.ico" --version-file "version_info.txt" --add-data "assets\app.ico;assets" --add-data "vendor\models\kokoro-v1.1-zh;models\kokoro-v1.1-zh" --collect-all tkinterdnd2 --collect-all sherpa_onnx --hidden-import docx --hidden-import pypdf --hidden-import miniaudio --hidden-import lameenc --hidden-import cffi --hidden-import _cffi_backend app.py
 if errorlevel 1 exit /b 1
 if not exist "dist\EdgeTTSGui\EdgeTTSGui.exe" exit /b 1
 
  echo Building portable executable...
-".venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean --onefile --windowed --name "EdgeTTSGui-Portable" --icon "assets\app.ico" --add-data "assets\app.ico;assets" --collect-all tkinterdnd2 --collect-all sherpa_onnx --hidden-import docx --hidden-import pypdf --hidden-import miniaudio --hidden-import lameenc --hidden-import cffi --hidden-import _cffi_backend app.py
+".venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean --onefile --windowed --name "EdgeTTSGui-Portable" --icon "assets\app.ico" --version-file "version_info.txt" --add-data "assets\app.ico;assets" --collect-all tkinterdnd2 --collect-all sherpa_onnx --hidden-import docx --hidden-import pypdf --hidden-import miniaudio --hidden-import lameenc --hidden-import cffi --hidden-import _cffi_backend app.py
 if errorlevel 1 exit /b 1
 if not exist "dist\EdgeTTSGui-Portable.exe" exit /b 1
 

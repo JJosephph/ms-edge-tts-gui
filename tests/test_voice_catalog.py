@@ -49,7 +49,7 @@ class VoiceCatalogTests(unittest.TestCase):
 
         merged = merge_voice_catalog(original)
 
-        self.assertEqual(len(merged), 3)
+        self.assertEqual(len(merged), 4)
         by_code = {item["ShortName"]: item for item in merged}
         self.assertEqual(
             by_code["zh-CN-liaoning-XiaobeiNeural"]["EdgeLocale"],
@@ -68,6 +68,10 @@ class VoiceCatalogTests(unittest.TestCase):
             by_code["en-US-AndrewMultilingualNeural"]["VoiceGroups"],
             ["en", "zh"],
         )
+        killian = by_code["de-DE-KillianNeural"]
+        self.assertEqual(killian["Locale"], "de-DE")
+        self.assertEqual(killian["VoiceGroups"], ["de"])
+        self.assertTrue(killian["VerifiedHidden"])
 
     def test_engine_returns_chinese_dialects_and_multilingual_voices(self):
         voices = [

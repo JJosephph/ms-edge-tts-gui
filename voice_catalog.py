@@ -20,6 +20,21 @@ from typing import Iterable, List
 
 CHINESE_GROUP = "zh"
 
+# Edge's public catalogue endpoint does not always list every voice that the
+# same endpoint can synthesize.  Entries here are added only after a real
+# short synthesis has been verified against the endpoint used by the app.
+EXTRA_EDGE_VOICES = (
+    {
+        "ShortName": "de-DE-KillianNeural",
+        "FriendlyName": (
+            "Microsoft Killian Online (Natural) - German (Germany)"
+        ),
+        "Gender": "Male",
+        "Locale": "de-DE",
+        "VerifiedHidden": True,
+    },
+)
+
 # Verified against the Edge speech endpoint (free, no API key).
 MULTILINGUAL_VOICES = (
     ("en-AU-WilliamMultilingualNeural", "威廉（多语言）"),
@@ -75,10 +90,18 @@ def merge_voice_catalog(voices: Iterable[dict]) -> List[dict]:
     - Records the group list in ``VoiceGroups`` and keeps the original locale.
     - Sorts voices by region then code for predictable browsing.
     """
+    raw_voices = [dict(voice) for voice in voices if voice.get("ShortName")]
+    seen_codes = {str(voice.get("ShortName")) for voice in raw_voices}
+    for voice in EXTRA_EDGE_VOICES:
+        code = str(voice.get("ShortName") or "")
+        if code and code not in seen_codes:
+            raw_voices.append(dict(voice))
+            seen_codes.add(code)
+
     # One entry per voice, even when it belongs to several picker groups.
     merged: List[dict] = []
     seen = set()
-    for voice in voices:
+    for voice in raw_voices:
         code = voice.get("ShortName")
         if not code or code in seen:
             continue

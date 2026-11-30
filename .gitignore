@@ -27,3 +27,11 @@ Thumbs.db
 # 编辑器
 .vscode/
 .idea/
+
+# 私有客户端与独立开发工件 (WebView2 / Next Client)
+next-client/
+client-*/
+*.webview2*
+artifacts/
+.ui-test-config/
+

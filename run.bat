@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-title Edge TTS 语音合成助手
+setlocal
 cd /d "%~dp0"
 
 if not exist ".venv\Scripts\python.exe" (
@@ -11,6 +11,12 @@ if not exist ".venv\Scripts\python.exe" (
     ".venv\Scripts\python.exe" -m pip install -r requirements.txt
 )
 
-echo 启动 Edge TTS 语音合成助手...
-".venv\Scripts\python.exe" app.py
+if exist ".venv\Scripts\pythonw.exe" (
+    start "" ".venv\Scripts\pythonw.exe" "%~dp0app.py"
+    exit /b 0
+)
+
+echo 未找到 pythonw.exe，使用普通 Python 启动...
+".venv\Scripts\python.exe" "%~dp0app.py"
 if errorlevel 1 pause
+exit /b %errorlevel%

@@ -127,11 +127,25 @@ class BatchTextConfigTests(unittest.TestCase):
         voices = [
             {"ShortName": "en-US-AnaNeural", "Locale": "en-US"},
             {"ShortName": "da-DK-JeppeNeural", "Locale": "da-DK"},
+            {
+                "ShortName": "fish_real_podcast_female",
+                "FriendlyName": "真人播客女",
+                "Aliases": ["真人博客女"],
+                "Locale": "zh-CN",
+            },
         ]
         aliases = build_voice_alias_index(voices)
 
         self.assertEqual(resolve_voice_alias("ana", aliases)[0], "en-US-AnaNeural")
         self.assertEqual(resolve_voice_alias("Jeppe", aliases)[0], "da-DK-JeppeNeural")
+        self.assertEqual(
+            resolve_voice_alias("真人播客女", aliases)[0],
+            "fish_real_podcast_female",
+        )
+        self.assertEqual(
+            resolve_voice_alias("真人博客女", aliases)[0],
+            "fish_real_podcast_female",
+        )
         self.assertEqual(
             resolve_voice_alias("en-US-AnaNeural", aliases, set(aliases.values()))[0],
             "en-US-AnaNeural",

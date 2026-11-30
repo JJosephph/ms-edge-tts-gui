@@ -8,7 +8,7 @@
 
 #define MyAppName "Edge TTS 语音合成助手"
 #ifndef MyAppVersion
-#define MyAppVersion "1.7.3"
+#define MyAppVersion "1.7.4"
 #endif
 #define MyAppPublisher "WangYufan"
 #define MyAppExeName "EdgeTTSGui.exe"
@@ -23,8 +23,8 @@ AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}
-AppComments=Free open-source software (GPL-3.0-or-later) / 免费开源软件（GPL-3.0-or-later）
-AppCopyright=Copyright (c) 2026 WangYufan (QQ 1471056247)
+AppComments=Copyright © WangYufan · 免费开源 · GPL-3.0-or-later
+AppCopyright=Copyright © WangYufan · 免费开源 · GPL-3.0-or-later
 DefaultDirName={autopf}\EdgeTTSGui
 DisableProgramGroupPage=yes
 OutputDir=..\dist
@@ -44,6 +44,7 @@ SetupLogging=yes
 CloseApplications=yes
 VersionInfoVersion={#MyAppVersion}
 VersionInfoCompany={#MyAppPublisher}
+VersionInfoCopyright=Copyright © WangYufan · 免费开源 · GPL-3.0-or-later
 VersionInfoDescription={#MyAppName}
 VersionInfoProductName={#MyAppName}
 
@@ -58,6 +59,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "..\dist\EdgeTTSGui\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE.zh.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\COPYRIGHT.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\NOTICE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\TRADEMARKS.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\RELEASE_VERIFICATION.md"; DestDir: "{app}"; Flags: ignoreversion
@@ -84,7 +86,7 @@ begin
     if IsZh then
     begin
       WizardForm.WelcomeLabel1.Caption := '欢迎安装 {#MyAppName}';
-      WizardForm.WelcomeLabel2.Caption := '这是一款免费、开源的桌面软件（GPL-3.0-or-later），开发者：WangYufan（QQ 1471056247）。' + #13#10 + #13#10 +
+      WizardForm.WelcomeLabel2.Caption := 'Copyright © WangYufan · 免费开源 · GPL-3.0-or-later' + #13#10 + #13#10 +
         '已内置 Python 运行环境，无需额外安装，装完即可使用。' + #13#10 + #13#10 +
         '仓库地址：https://github.com/JJosephph/ms-edge-tts-gui' + #13#10 +
         '点击“下一步”选择安装位置（任意磁盘或文件夹），然后开始安装。';
@@ -92,7 +94,7 @@ begin
     else
     begin
       WizardForm.WelcomeLabel1.Caption := 'Welcome to {#MyAppName}';
-      WizardForm.WelcomeLabel2.Caption := 'A free, open-source desktop app (GPL-3.0-or-later) by WangYufan (QQ 1471056247).' + #13#10 + #13#10 +
+      WizardForm.WelcomeLabel2.Caption := 'Copyright © WangYufan · Free and open source · GPL-3.0-or-later' + #13#10 + #13#10 +
         'No Python required - the runtime is bundled. Install & use right away.' + #13#10 + #13#10 +
         'Repository: https://github.com/JJosephph/ms-edge-tts-gui' + #13#10 +
         'Click Next to choose an install location (any drive), then install.';
@@ -103,6 +105,7 @@ begin
     if IsZh then
     begin
       WizardForm.FinishedLabel.Caption := '安装完成！' + #13#10 + #13#10 +
+        'Copyright © WangYufan · 免费开源 · GPL-3.0-or-later' + #13#10 + #13#10 +
         '觉得这个开源项目好用？请到 GitHub 点个 Star 支持我们：' + #13#10 +
         'https://github.com/JJosephph/ms-edge-tts-gui' + #13#10 +
         '欢迎在仓库提交反馈或 Issue。';
@@ -110,6 +113,7 @@ begin
     else
     begin
       WizardForm.FinishedLabel.Caption := 'Installation completed!' + #13#10 + #13#10 +
+        'Copyright: WangYufan - Free and open source - GPL-3.0-or-later' + #13#10 + #13#10 +
         'Enjoy this open-source project? Please Star it on GitHub to support us:' + #13#10 +
         'https://github.com/JJosephph/ms-edge-tts-gui' + #13#10 +
         'Feedback and issues are also welcome.';

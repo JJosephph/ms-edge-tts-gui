@@ -1,5 +1,14 @@
 GNU GPL v3.0 中文说明
 
+版权声明：
+Copyright (c) 2026 WangYufan (QQ 1471056247)
+
+Edge TTS 语音合成助手是版权归 WangYufan 所有的免费开源软件，
+采用 GPL-3.0-or-later 授权。
+
+以下 GPL 中文说明不修改 `LICENSE` 中的 GNU GPL 英文正文；
+具有法律效力的完整条款仍以 `LICENSE` 文件为准。
+
 本软件从 2026-10-19 起以 GNU General Public License version 3
 or later（GPL-3.0-or-later）授权。
 

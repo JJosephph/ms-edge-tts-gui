@@ -1,5 +1,27 @@
 # Release Verification / 发布校验
 
+## 开发开始前
+
+每次开始开发和打包前，先运行以下命令，确认项目固定的 `edge-tts`
+版本仍是 PyPI 最新正式版，且本机环境与固定版本一致：
+
+```powershell
+py -3 -m scripts.check_edge_tts
+.\.venv\Scripts\python.exe -m scripts.check_edge_tts --installed
+```
+
+若 PyPI 已发布新版，先更新 `requirements.txt`、安装依赖并运行全套
+微软在线合成冒烟检查，再继续开发。检查覆盖短篇中英文、多段长文和连续
+合成，记录首次音频等待、自动重试及 HTTP 429 情况：
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m scripts.smoke_edge_tts
+```
+
+只有在线合成检查通过后才能继续版本流程。每次依赖升级都必须重建经典版
+和 WebView2 安装包，并在各自正式构建后同步官网版本、下载文件及 SHA256。
+
 每个正式 Release 都会生成 `SHA256SUMS.txt`。它用于确认下载到的文件
 没有被替换或损坏，也方便用户区分官方构建和第三方重新打包。
 
