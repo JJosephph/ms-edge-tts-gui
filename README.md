@@ -11,6 +11,11 @@
 </p>
 
 <p align="center">
+  <a href="https://edgettsgui.ainav.site/#webview2-guide">了解新版 WebView2 UI / WebView2 guide</a> ·
+  <a href="https://github.com/JJosephph/ms-edge-tts-gui-webview2/releases">新版发布页 / WebView2 releases</a>
+</p>
+
+<p align="center">
   <a href="https://github.com/JJosephph/ms-edge-tts-gui/releases"><img src="https://img.shields.io/github/v/release/JJosephph/ms-edge-tts-gui?display_name=tag&sort=semver&color=5A8CFF" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-61D69C.svg" alt="GPL-3.0-or-later"></a>
   <img src="https://img.shields.io/badge/Python-3.10%2B-356FEB.svg" alt="Python 3.10+">
