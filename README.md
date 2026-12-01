@@ -226,12 +226,12 @@
 适合视频解说、短句旁白和批量字幕。可以导入 TXT，也可以直接粘贴文本后点击「**按行准备**」：每个非空行生成一个独立音频，空行自动忽略。
 
 ```text
-第一句旁白，生成 line_001.mp3
-第二句旁白，生成 line_002.mp3
-第三句旁白，生成 line_003.mp3
+清晨的第一句话
+开始今天的配音
+这是脚本的最后一行
 ```
 
-点击「**逐行配音**」后，软件按行顺序合成，完成后保存为 ZIP，包含 `line_001.mp3`、`line_002.mp3` 等音频以及 `lines.json`。打开「查看结果」后，可切换“当前音频 / 全部字幕”，在同一行编辑文字、查看时间轴、试听、拖动进度和重新生成；全部确认后可直接导出最终 ZIP。逐页和逐行模式都提供「**示例文件**」按钮。
+点击「**逐行配音**」后，软件按行顺序合成。结果保存在设置指定的生成缓存目录，也可保存为 ZIP，包含 `001_清晨的第一句话.mp3` 等音频以及 `lines.json`。点击「暂停」会在当前行结束后暂停，点击「继续」会从下一行处理。停止或重启后，使用相同文本和合成设置重新点击「逐行配音」可复用已完成的行。结果窗口可输入行号定位正文、试听、编辑或重新生成。缓存音频含有原文片段，长期保存请导出 ZIP。
 
 <p align="center">
 <img src="assets/ui-v172-line.png" alt="v1.7.2 逐行模式：每个非空行生成一个独立音频" width="900">
@@ -263,10 +263,10 @@
 
 ```text
 lines_archive.zip
-├── line_001.mp3
-├── line_001.srt       # 开启 SRT 时生成
-├── line_002.mp3
-├── line_002.srt
+├── 001_清晨的第一句话.mp3
+├── 001_清晨的第一句话.srt       # 开启 SRT 时生成
+├── 002_开始今天的配音.mp3
+├── 002_开始今天的配音.srt
 └── lines.json         # 文本、备注、音频、时间轴和字幕文件名
 ```
 
@@ -433,7 +433,7 @@ packages are built as windowed applications and do not show a Python console.
 3. **Adjust rate, volume, pitch, and sentence pause** if needed. Sentence pause is silence between sentences and is measured in milliseconds.
 4. In **Normal** mode, paste a complete script and click **Generate Audio** to create one MP3. Newlines remain part of the same narration. Alternatively, click **Batch Upload** to drop or select multiple files; the composer becomes a per-file list, and each row can use its own voice and settings.
 5. In **Page** mode, click **Import File**, choose `txt / md / docx / pdf`, review pages, and use **Dub All Pages** to synthesize one MP3 per page. A standalone `[分页]` line is the explicit page separator; the marker is not spoken.
-6. In **Line** mode, import a TXT or paste prepared text, then choose **Prepare Lines**. Every non-empty line becomes one item; click **Dub All Lines** to synthesize `line_001.mp3`, `line_002.mp3`, and so on.
+6. In **Line** mode, import a TXT or paste prepared text, then choose **Prepare Lines**. **Dub All Lines** generates one audio file per non-empty line, named for example `001_First narration line.mp3`. Pause between lines, or run the same text and settings again to reuse completed audio in the configured cache.
 7. Enable **Generate SRT subtitles** when you want one subtitle cue per sentence. Page and line batches can be saved as a ZIP with the numbered MP3 files, matching SRT/timeline files, and `pages.json` or `lines.json`.
 8. After generation, click **Play** to listen (the button turns into a red **Stop** while playing) or **Save Audio** to export. Watch the status line and progress bar during generation; the bar stays at 100% when done.
 9. In Page or Line mode, open **Review result** to check every item: per-row Play / Stop, draggable progress with millisecond timestamps, sentence-level subtitles, per-row text edits with **Regenerate**, and a final **Export final ZIP** for the whole batch.

@@ -21,7 +21,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Iterable, Optional
 
-from tts_engine import validate_pause_ms
+from tts_engine import parse_pause_directives, validate_pause_ms
 
 
 COMPACT_PAUSE_RE = re.compile(
@@ -191,6 +191,13 @@ def sanitize_filename_stem(name: str, fallback: str = "audio") -> str:
     if not stem:
         stem = fallback
     return stem[:120].rstrip(" .") or fallback
+
+
+def line_audio_stem(position: int, text: str, width: int = 3) -> str:
+    """Prefix a short, Windows-safe excerpt with its original line number."""
+    spoken, _ = parse_pause_directives(text)
+    readable = sanitize_filename_stem(spoken, fallback="line")[:40].rstrip(" .")
+    return f"{position:0{width}d}_{readable or 'line'}"
 
 
 def build_voice_alias_index(

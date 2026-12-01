@@ -5,6 +5,7 @@ import unittest
 from batch_text_config import (
     build_tts_header,
     build_voice_alias_index,
+    line_audio_stem,
     parse_tts_header,
     resolve_voice_alias,
     sanitize_filename_stem,
@@ -154,6 +155,11 @@ class BatchTextConfigTests(unittest.TestCase):
     def test_sanitizes_windows_filenames(self):
         self.assertEqual(sanitize_filename_stem('a<b>:"/\\|?*'), "a_b________")
         self.assertEqual(sanitize_filename_stem("   "), "audio")
+
+    def test_line_filename_keeps_order_and_a_safe_excerpt(self):
+        self.assertEqual(line_audio_stem(7, '中文: / "示例" [pause:300ms]', 4), "0007_中文_ _ _示例_")
+        self.assertEqual(line_audio_stem(8, "[pause:300ms]"), "008_line")
+        self.assertEqual(line_audio_stem(9, "a" * 200), "009_" + "a" * 40)
 
 
 if __name__ == "__main__":

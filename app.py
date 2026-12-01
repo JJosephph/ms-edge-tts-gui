@@ -10,6 +10,7 @@
 - 开源标识 / 仓库地址 / 开发者信息
 """
 
+import hashlib
 import json
 import os
 import queue
@@ -21,7 +22,7 @@ import tempfile
 import time
 import threading
 import webbrowser
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -35,6 +36,7 @@ from tkinter import filedialog, messagebox, ttk
 from batch_text_config import (
     build_tts_header,
     build_voice_alias_index,
+    line_audio_stem,
     parse_tts_header,
     resolve_voice_alias,
     sanitize_filename_stem,
@@ -100,7 +102,7 @@ from page_import import (
 )
 
 APP_NAME = "Edge TTS 语音合成助手"
-APP_VERSION = "1.7.5"
+APP_VERSION = "1.7.6"
 DEVELOPER = "WangYufan"
 DEVELOPER_QQ = "1471056247"
 REPOSITORY_URL = "https://github.com/JJosephph/ms-edge-tts-gui"
@@ -145,6 +147,33 @@ PREVIEW_FILENAME = "edge_tts_preview.mp3"
 BATCH_ITEM_DELAY = 1.5        # 批量配音每项之间的间隔，避免连续请求被服务端限流
 BATCH_RETRY_COOLDOWN = 8.0    # 一轮失败后整体重试前的冷却时间
 BATCH_RATE_LIMIT_COOLDOWN = 20.0  # 命中 429 限流后重试失败项前的更长冷却时间
+
+
+def line_batch_directory(cache: str, pages, cfg: TTSConfig) -> Path:
+    identity = json.dumps(
+        [APP_VERSION, [page.text for page in pages], asdict(cfg)],
+        ensure_ascii=False, sort_keys=True,
+    )
+    key = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24]
+    return Path(cache) / "EdgeTTSGui-lines" / key
+
+
+def load_line_checkpoint(audio: Path) -> dict | None:
+    try:
+        if audio.stat().st_size > 0:
+            record = json.loads(audio.with_suffix(".checkpoint.json").read_text(encoding="utf-8"))
+            if isinstance(record, dict) and "timeline" in record:
+                return record
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def write_line_checkpoint(audio: Path, timeline: dict | None) -> None:
+    checkpoint = audio.with_suffix(".checkpoint.json")
+    temporary = checkpoint.with_suffix(".tmp")
+    temporary.write_text(json.dumps({"timeline": timeline}, ensure_ascii=False), encoding="utf-8")
+    temporary.replace(checkpoint)
 
 THEMES = {
     "dark": {
@@ -292,6 +321,9 @@ class App(ctk.CTk):
         self._update_dialog_open = False
         self._rate_limit_dialog_open = False
         self._cancel_event = threading.Event()
+        self._pause_event = threading.Event()
+        self._pause_event.set()
+        self._task_paused = False
         self._busy = False
         self._settings = self._load_settings()
         self._theme = self._settings.get("theme", "dark")
@@ -387,7 +419,10 @@ class App(ctk.CTk):
         self._generated_pages: dict = {}
         self._result_preview_callbacks: dict = {}
         self._result_preview_refresh = None
+        self._result_preview_close = None
         self._batch_dir: str | None = None
+        self._line_batch_running = False
+        self._page_preview_dir: str | None = None
         self._file_batch_active = False
         self._file_items: list[FileBatchItem] = []
         self._selected_file_index = -1
@@ -751,6 +786,10 @@ class App(ctk.CTk):
         "stopped": {"zh": "已停止", "en": "Stopped"},
         "no_audio": {"zh": "请先点击“生成音频”生成一段音频。", "en": "Please click “Generate Audio” first."},
         "stop": {"zh": "停止", "en": "Stop"},
+        "pause_task": {"zh": "暂停", "en": "Pause"},
+        "resume_task": {"zh": "继续", "en": "Resume"},
+        "pause_pending": {"zh": "当前行完成后暂停", "en": "Pausing after this line"},
+        "task_paused": {"zh": "逐行配音已暂停", "en": "Line dubbing paused"},
         "log": {"zh": "活动日志", "en": "Activity log"},
         "footer": {"zh": "免费开源软件 · GPL-3.0-or-later · Powered by Microsoft Edge TTS", "en": "Free open-source software · GPL-3.0-or-later · Powered by Microsoft Edge TTS"},
         "repository": {"zh": "仓库：", "en": "Repo: "},
@@ -994,9 +1033,9 @@ class App(ctk.CTk):
 
         ctk.CTkLabel(dialog, text="Generated audio cache" if is_english else "生成音频缓存", font=self._font(size=18, weight="bold")).grid(row=0, column=0, sticky="w", padx=22, pady=(22, 4))
         hint = (
-            "Generated audio is kept in one temporary MP3. It is overwritten on the next generation and removed when the app closes."
+            "Single previews are temporary. Generated line batches are kept in EdgeTTSGui-lines in this folder so unfinished batches can resume."
             if is_english
-            else "生成的音频放在一个临时 MP3 文件里：下次生成会覆盖，程序退出时自动删除，不会持续占用空间。"
+            else "单条试听为临时文件。逐行批次保存在此目录的 EdgeTTSGui-lines 子目录，以便下次继续未完成的批次。"
         )
         ctk.CTkLabel(dialog, text=hint, wraplength=560, justify="left", text_color="#a9b1d6").grid(row=1, column=0, sticky="w", padx=22, pady=(0, 12))
 
@@ -1026,6 +1065,11 @@ class App(ctk.CTk):
                 messagebox.showerror(self._app_name(), str(exc))
                 return
             old_path = self._preview_path
+            if directory != os.path.abspath(self._preview_dir):
+                self._stop_playback()
+                self._close_result_preview()
+                self._cleanup_batch()
+                self._generated_pages.clear()
             self._preview_dir = directory
             self._preview_path = self._preview_file_for(directory)
             self._settings["preview_dir"] = directory
@@ -1956,8 +2000,10 @@ class App(ctk.CTk):
         self._stall_indicator.bind("<Leave>", lambda _event: self._schedule_stall_popover_hide())
         self._status_label = ctk.CTkLabel(status_row, text=self._t("ready"), text_color=self._c("success"), font=self._font(size=12, weight="bold"))
         self._status_label.grid(row=0, column=1, sticky="w")
+        self._btn_pause = ctk.CTkButton(status_row, text=self._t("pause_task"), command=self._on_task_pause_toggle, width=60, height=22, font=self._font(size=11), fg_color="transparent", hover_color=self._c("card_raised"), text_color=self._c("accent"), state="disabled")
+        self._btn_pause.grid(row=0, column=2, sticky="e", padx=(0, 4))
         self._btn_stop = ctk.CTkButton(status_row, text=self._t("stop"), command=self._on_stop, width=60, height=22, font=self._font(size=11), fg_color="transparent", hover_color=self._c("card_raised"), text_color=self._c("danger"), state="disabled")
-        self._btn_stop.grid(row=0, column=2, sticky="e")
+        self._btn_stop.grid(row=0, column=3, sticky="e")
         self._progress = ctk.CTkProgressBar(deck_footer, height=8, mode="determinate", progress_color=self._c("primary"), fg_color=self._c("border"))
         self._progress.grid(row=2, column=0, sticky="ew", padx=18, pady=(0, 5))
         self._progress.set(0)
@@ -2136,6 +2182,8 @@ class App(ctk.CTk):
                 current_page, total_pages = item[3], item[4]
             if current_page is not None:
                 is_line = self._batch_mode == "line"
+                if self._line_batch_running and 0 < current_page <= len(self._pages) and self._page_index != current_page - 1:
+                    self._load_page_into_ui(current_page - 1, during_generation=True)
                 label = (
                     f"Dubbing {'line' if is_line else 'page'} {current_page}/{total_pages}… {percent:.0f}% · {written / 1024:.0f} KB"
                     if self._language == "en"
@@ -2149,7 +2197,12 @@ class App(ctk.CTk):
                 )
             self._progress.configure(mode="determinate")
             self._progress.set(percent / 100)
+            if self._line_batch_running and self._task_paused:
+                label = self._t("pause_pending")
             self._status_label.configure(text=label)
+        elif kind == "batch_paused":
+            if self._line_batch_running and self._task_paused:
+                self._status_label.configure(text=self._t("task_paused"))
         elif kind == "file_progress":
             index, item_percent, overall, written = item[1], item[2], item[3], item[4]
             self._update_file_item_status(index, "generating", item_percent)
@@ -3538,6 +3591,7 @@ class App(ctk.CTk):
         elif self._workflow_mode == "line":
             self._sync_page_from_ui()
             self._line_draft = "\n".join(page.text for page in self._pages) if self._pages else current
+        self._close_result_preview()
         self._cleanup_batch()
         self._pages = []
         self._page_index = 0
@@ -3668,6 +3722,8 @@ class App(ctk.CTk):
         if self._busy or self._workflow_mode != "line":
             return
         if self._pages:
+            self._close_result_preview()
+            self._cleanup_batch()
             self._sync_page_from_ui()
             self._line_draft = "\n".join(page.text for page in self._pages)
             self._pages = []
@@ -3984,7 +4040,12 @@ class App(ctk.CTk):
             self._sync_page_from_ui()
             unit = "行" if self._workflow_mode == "line" else "页"
             self.log(f"[生成] 开始合成第 {self._page_index + 1} {unit}音频（{len(cleaned)} 字）")
-            self._start_task(cleaned, self._output_path_for_current(), "generate")
+            try:
+                output = self._output_path_for_current()
+            except OSError as exc:
+                self._show_generation_failure({"error": str(exc)})
+                return
+            self._start_task(cleaned, output, "generate")
         else:
             self.log(f"[生成] 开始合成全文音频（{len(cleaned)} 字）")
             self._start_task(cleaned, self._preview_path, "generate")
@@ -4101,6 +4162,7 @@ class App(ctk.CTk):
             self.log(f"[导入] 导入失败：{exc}")
             return
         self._sync_page_from_ui()
+        self._close_result_preview()
         self._cleanup_batch()
         self._pages = pages
         self._page_index = 0
@@ -4853,21 +4915,26 @@ class App(ctk.CTk):
             shutil.rmtree(self._file_batch_dir, ignore_errors=True)
         self._file_batch_dir = None
 
-    def _load_page_into_ui(self, index):
+    def _load_page_into_ui(self, index, *, during_generation=False):
         if not self._pages:
             self._page_index = 0
             return
         index = max(0, min(index, len(self._pages) - 1))
         self._page_index = index
         page = self._pages[index]
+        if during_generation:
+            self._textbox.configure(state="normal")
         self._textbox.delete("1.0", "end")
         if page.text:
             self._textbox.insert("1.0", page.text)
+        if during_generation:
+            self._textbox.configure(state="disabled")
         if self._note_var is not None:
             self._note_var.set(page.note)
         self._update_page_bar()
         self._on_text_changed()
-        self._invalidate_generated()
+        if not during_generation:
+            self._invalidate_generated()
 
     def _on_prev_page(self):
         if self._pages and self._page_index > 0:
@@ -4918,10 +4985,20 @@ class App(ctk.CTk):
         self._note_entry.configure(state="normal" if idle else "disabled")
 
     def _output_path_for_current(self):
-        if self._pages:
-            unit = "line" if self._workflow_mode == "line" else "page"
-            return os.path.join(tempfile.gettempdir(), f"edge_tts_{unit}_{self._page_index + 1:03d}.mp3")
-        return self._preview_path
+        if not self._pages:
+            return self._preview_path
+        pos = self._page_index + 1
+        name = (
+            line_audio_stem(pos, self._get_cleaned_text(), max(3, len(str(len(self._pages)))))
+            if self._workflow_mode == "line" else f"edge_tts_page_{pos:03d}"
+        )
+        return self._page_preview_output(name)
+
+    def _page_preview_output(self, name):
+        if not self._page_preview_dir or not os.path.isdir(self._page_preview_dir):
+            os.makedirs(self._preview_dir, exist_ok=True)
+            self._page_preview_dir = tempfile.mkdtemp(prefix="edgetts_preview_", dir=self._preview_dir)
+        return os.path.join(self._page_preview_dir, name + ".mp3")
 
     def _current_page_generated(self):
         if not self._pages or self._page_index >= len(self._pages):
@@ -4932,14 +5009,14 @@ class App(ctk.CTk):
         return None
 
     def _cleanup_batch(self):
-        if self._batch_dir and os.path.isdir(self._batch_dir):
-            try:
-                shutil.rmtree(self._batch_dir, ignore_errors=True)
-            except OSError:
-                pass
+        if self._batch_dir and self._batch_mode != "line":
+            shutil.rmtree(self._batch_dir, ignore_errors=True)
         self._batch_dir = None
+        if self._page_preview_dir:
+            shutil.rmtree(self._page_preview_dir, ignore_errors=True)
+            self._page_preview_dir = None
 
-    def _on_dub_pages(self):
+    def _on_dub_pages(self, *, regenerate=False):
         if self._busy:
             return
         if not self._pages:
@@ -4948,18 +5025,43 @@ class App(ctk.CTk):
         self._on_pause_changed()
         self._sync_page_from_ui()
         self._stop_playback()
-        self._cleanup_batch()
-        self._batch_mode = self._workflow_mode
-        unit = "lines" if self._batch_mode == "line" else "pages"
-        self._batch_dir = tempfile.mkdtemp(prefix=f"edgetts_{unit}_")
-        batch_mode = self._batch_mode
-        batch_dir = self._batch_dir
+        self._invalidate_generated()
+        batch_mode = self._workflow_mode
+        is_line = batch_mode == "line"
+        unit = "lines" if is_line else "pages"
         batch_pages = [
             Page(page.index, page.text, page.note, page.title) for page in self._pages
         ]
         cfg = self._build_cfg()
         if cfg.provider == PROVIDER_KOKORO and not self._prepare_local_generation():
             return
+        if is_line and cfg.provider == PROVIDER_EDGE and len(batch_pages) >= 500:
+            minutes = round((len(batch_pages) - 1) * BATCH_ITEM_DELAY / 60)
+            english = self._language == "en"
+            warning = (
+                f"{len(batch_pages)} lines. If none are cached, request spacing alone takes about {minutes} minutes. Start or resume?"
+                if english else
+                f"共 {len(batch_pages)} 行。若没有缓存，仅请求间隔就约 {minutes} 分钟。开始或继续吗？"
+            )
+            if not messagebox.askyesno(APP_NAME, warning):
+                return
+        try:
+            if is_line:
+                directory = line_batch_directory(self._preview_dir, batch_pages, cfg)
+                directory.mkdir(parents=True, exist_ok=True)
+                batch_dir = str(directory)
+            else:
+                os.makedirs(self._preview_dir, exist_ok=True)
+                batch_dir = tempfile.mkdtemp(prefix="edgetts_pages_", dir=self._preview_dir)
+        except OSError as exc:
+            self._show_generation_failure({"error": str(exc)})
+            return
+        self._cleanup_batch()
+        self._batch_mode = batch_mode
+        self._batch_dir = batch_dir
+        self._line_batch_running = is_line
+        self._pause_event.set()
+        self._task_paused = False
         self._busy = True
         self._cancel_event = threading.Event()
         self._set_busy_ui(True)
@@ -4973,13 +5075,15 @@ class App(ctk.CTk):
         label = "逐行" if self._batch_mode == "line" else "分页"
         cn_unit = "行" if self._batch_mode == "line" else "页"
         self.log(f"[{label}] 开始{label}配音（共 {len(self._pages)} {cn_unit}）")
+        if is_line:
+            self.log(batch_dir)
         threading.Thread(
             target=self._worker_batch_pages,
-            args=(batch_pages, batch_dir, batch_mode, cfg),
+            args=(batch_pages, batch_dir, batch_mode, cfg, regenerate),
             daemon=True,
         ).start()
 
-    def _worker_batch_pages(self, pages, batch_dir, batch_mode, cfg):
+    def _worker_batch_pages(self, pages, batch_dir, batch_mode, cfg, regenerate=False):
         total = len(pages)
         is_line = batch_mode == "line"
         log_tag = "逐行" if is_line else "分页"
@@ -4987,71 +5091,81 @@ class App(ctk.CTk):
         stem = "line" if is_line else "page"
         results = []
         canceled = False
+        width = max(3, len(str(total)))
 
         def pace(seconds: float) -> bool:
-            """给服务端留出冷却时间；返回 False 表示用户取消了任务。"""
-            deadline = time.perf_counter() + max(0.0, seconds)
-            while True:
-                if self._cancel_event.is_set():
-                    return False
-                remaining = deadline - time.perf_counter()
-                if remaining <= 0:
-                    return True
-                time.sleep(min(0.25, remaining))
+            return not self._cancel_event.wait(seconds)
+
+        def ready_for_item() -> bool:
+            if not self._pause_event.is_set():
+                self._ui_q.put(("batch_paused", None))
+                while not self._pause_event.wait(0.2):
+                    if self._cancel_event.is_set():
+                        return False
+            return not self._cancel_event.is_set()
 
         failed: list[tuple[int, Page]] = []
         rate_limited = False
 
-        def generate_item(pos, page) -> bool:
-            """生成单项；返回 False 表示失败（取消时同时设置 canceled）。"""
+        def generate_item(pos, page) -> tuple[bool, bool]:
+            """Return whether the row succeeded and whether synthesis was attempted."""
             nonlocal canceled, rate_limited
-            if self._cancel_event.is_set():
+            if not ready_for_item():
                 canceled = True
-                return False
+                return False, False
             text = normalize_for_tts(clean_text(page.text))
             if not text.strip():
                 self._ui_q.put(("log", f"[{log_tag}] 第 {pos}/{total} {unit}无可用文字，已跳过。"))
-                return True
-            output_path = os.path.join(batch_dir, f"{stem}_{pos:03d}.mp3")
-            engine = self._make_task_engine(
-                cfg,
-                on_log=lambda message: self._ui_q.put(("log", message)),
-                on_progress=lambda percent, written, pos=pos, total=total: self._ui_q.put(
-                    ("progress", (pos - 1 + percent / 100.0) / total * 100, written, pos, total)
-                ),
-            )
-            result = engine.generate(text, output_path, cfg)
-            if self._cancel_event.is_set():
-                canceled = True
-                return False
-            if result.get("status") != "done":
-                if result.get("http_status") == 429:
-                    rate_limited = True
-                self._ui_q.put((
-                    "log",
-                    f"[{log_tag}] 第 {pos}/{total} {unit}生成失败：{result.get('error', '未知错误')}",
-                ))
-                return False
-            size_kb = os.path.getsize(output_path) / 1024 if os.path.exists(output_path) else 0
-            self._ui_q.put(("log", f"[{log_tag}] 第 {pos}/{total} {unit}完成（{size_kb:.0f} KB）。"))
+                return True, False
+            name = line_audio_stem(pos, text, width) if is_line else f"{stem}_{pos:03d}"
+            audio = Path(batch_dir) / (name + ".mp3")
+            cached = load_line_checkpoint(audio) if is_line and not regenerate else None
+            if cached is not None:
+                timeline = cached["timeline"]
+            else:
+                try:
+                    engine = self._make_task_engine(
+                        cfg,
+                        on_log=lambda message: self._ui_q.put(("log", message)),
+                        on_progress=lambda percent, written: self._ui_q.put(
+                            ("progress", (pos - 1 + percent / 100.0) / total * 100, written, pos, total)
+                        ),
+                    )
+                    result = engine.generate(text, str(audio), cfg)
+                    timeline = getattr(engine, "timeline", None)
+                    if result.get("status") == "done" and is_line:
+                        write_line_checkpoint(audio, timeline)
+                except Exception as exc:  # noqa: BLE001
+                    result = {"status": "error", "error": str(exc)}
+                if result.get("status") != "done":
+                    if self._cancel_event.is_set():
+                        canceled = True
+                        return False, True
+                    rate_limited |= result.get("http_status") == 429
+                    self._ui_q.put((
+                        "log",
+                        f"[{log_tag}] 第 {pos}/{total} {unit}生成失败：{result.get('error', '未知错误')}",
+                    ))
+                    return False, True
+                self._ui_q.put(("log", f"[{log_tag}] 第 {pos}/{total} {unit}完成。"))
             results.append({
                 "index": page.index,
                 "page": pos,
                 "title": page.title,
                 "text": text,
                 "note": page.note,
-                "audio": output_path,
-                "timeline": getattr(engine, "timeline", None),
+                "audio": str(audio),
+                "timeline": timeline,
             })
-            return True
+            return True, cached is None
 
         for pos, page in enumerate(pages, start=1):
-            if not generate_item(pos, page):
-                if canceled:
-                    break
-                # 服务端短时限流时，失败项留到本轮结束后统一再试一次。
+            succeeded, attempted = generate_item(pos, page)
+            if canceled:
+                break
+            if not succeeded:
                 failed.append((pos, page))
-            if not pace(BATCH_ITEM_DELAY):
+            if attempted and cfg.provider == PROVIDER_EDGE and pos < total and not pace(BATCH_ITEM_DELAY):
                 canceled = True
                 break
         if failed and not canceled:
@@ -5061,20 +5175,25 @@ class App(ctk.CTk):
                 f"[{log_tag}] 等待 {cooldown:g} 秒后重试失败项"
                 f"（共 {len(failed)} {unit}）…",
             ))
-            if pace(cooldown):
-                for pos, page in failed:
-                    if not generate_item(pos, page) and canceled:
-                        break
-                    if not pace(BATCH_ITEM_DELAY):
-                        canceled = True
-                        break
-        self._ui_q.put(("batch_done", {"results": results, "canceled": canceled, "mode": batch_mode}))
+            if cfg.provider == PROVIDER_EDGE and not pace(cooldown):
+                canceled = True
+            for index, (pos, page) in enumerate(failed):
+                if canceled:
+                    break
+                _, attempted = generate_item(pos, page)
+                if attempted and cfg.provider == PROVIDER_EDGE and index + 1 < len(failed) and not pace(BATCH_ITEM_DELAY):
+                    canceled = True
+        self._ui_q.put(("batch_done", {"results": results, "canceled": canceled or self._cancel_event.is_set(), "mode": batch_mode}))
 
     def _on_batch_done(self, payload):
         self._hide_stall_notice()
         if payload.get("mode") == "file":
             self._on_file_batch_done(payload)
             return
+        self._line_batch_running = False
+        self._task_paused = False
+        self._pause_event.set()
+        self._textbox.configure(state="normal")
         self._busy = False
         self._set_busy_ui(False)
         results = payload.get("results") or []
@@ -5089,7 +5208,7 @@ class App(ctk.CTk):
         self._generated_pages = {entry["page"]: entry for entry in results}
         self._sync_generated_status()
         if canceled:
-            self._progress.set(1.0 if results else 0)
+            self._progress.set(len(results) / max(1, len(self._pages)))
             self._status_label.configure(text=self._t("stopped"), text_color="#e0af68")
             self.log(f"[{tag}] 已停止（完成 {len(results)} {unit}）。")
         elif not results:
@@ -5097,9 +5216,15 @@ class App(ctk.CTk):
             self._status_label.configure(text=self._t("failed"), text_color="#f7768e")
             self.log(f"[{tag}] 未生成任何{unit}音频。")
         else:
+            self._progress.set(len(results) / max(1, len(self._pages)))
+            if len(results) < len(self._pages):
+                label = f"Completed {len(results)}/{len(self._pages)}" if self._language == "en" else f"已生成 {len(results)}/{len(self._pages)}"
+                self._status_label.configure(text=label, text_color=self._c("warning"))
             self.log(f"[{tag}] {tag}配音完成：{len(results)} {unit}，可试听或保存下载。")
         self._update_generated_buttons()
         self._update_page_bar()
+        if self._result_preview_refresh:
+            self._result_preview_refresh()
 
     def _on_generate_file_batch(self):
         if self._busy:
@@ -5490,7 +5615,11 @@ class App(ctk.CTk):
             }
             with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
                 for entry in entries:
-                    base_name = f"{stem}_{entry['page']:03d}"
+                    width = max(3, len(str(len(self._pages))))
+                    base_name = (
+                        line_audio_stem(entry["page"], entry.get("text", ""), width)
+                        if is_line else f"{stem}_{entry['page']:03d}"
+                    )
                     arcname = base_name + ".mp3"
                     audio = entry.get("audio")
                     has_audio = bool(audio and os.path.exists(audio))
@@ -5717,6 +5846,7 @@ class App(ctk.CTk):
         refresh_entry()
 
     def _open_result_preview(self):
+        self._close_result_preview()
         if self._file_batch_active:
             entries = [
                 {
@@ -5749,6 +5879,11 @@ class App(ctk.CTk):
         dialog.grid_columnconfigure(0, weight=1)
         dialog.grid_rowconfigure(2, weight=1)
         ctk.CTkLabel(dialog, text=self._t("result_title"), text_color=self._c("text"), font=self._font(size=18, weight="bold")).grid(row=0, column=0, sticky="w", padx=20, pady=(16, 5))
+        is_line_review = self._workflow_mode == "line" and bool(self._pages) and not self._file_batch_active
+        selected = next(
+            (idx for idx, entry in enumerate(entries) if entry["page"] == self._page_index + 1),
+            0,
+        )
         toolbar = ctk.CTkFrame(dialog, fg_color=self._c("surface_alt"), corner_radius=10, border_width=1, border_color=self._c("border"))
         toolbar.grid(row=1, column=0, sticky="ew", padx=20, pady=(0, 10))
         toolbar.grid_columnconfigure(2, weight=1)
@@ -5759,7 +5894,7 @@ class App(ctk.CTk):
         switch.grid(row=0, column=0, padx=10, pady=8)
         summary = ctk.CTkLabel(toolbar, text="", text_color=self._c("muted"), anchor="w")
         summary.grid(row=0, column=2, sticky="w", padx=10)
-        ctk.CTkButton(toolbar, text=self._t("result_regenerate_all"), width=126, height=30, fg_color=self._c("primary"), hover_color=self._c("primary_hover"), command=self._on_generate_file_batch if self._file_batch_active else self._on_dub_pages).grid(row=0, column=3, padx=5, pady=8)
+        ctk.CTkButton(toolbar, text=self._t("result_regenerate_all"), width=126, height=30, fg_color=self._c("primary"), hover_color=self._c("primary_hover"), command=self._on_generate_file_batch if self._file_batch_active else lambda: self._on_dub_pages(regenerate=True)).grid(row=0, column=3, padx=5, pady=8)
         ctk.CTkButton(toolbar, text=self._t("result_export_zip"), width=118, height=30, fg_color=self._c("star"), hover_color=self._c("star_hover"), text_color=self._c("warning"), command=self._save_file_batch_bundle if self._file_batch_active else self._save_pages_bundle).grid(row=0, column=4, padx=(0, 10), pady=8)
         table = ctk.CTkScrollableFrame(dialog, fg_color=self._c("surface"), corner_radius=10, border_width=1, border_color=self._c("border"))
         table.grid(row=2, column=0, sticky="nsew", padx=20, pady=(0, 12))
@@ -5769,6 +5904,43 @@ class App(ctk.CTk):
             ctk.CTkLabel(table, text=label, anchor="w", text_color=self._c("muted"), font=self._font(size=11, weight="bold")).grid(row=0, column=col, sticky="ew", padx=8, pady=(8, 5))
         row_state = {}
         active = {"page": None, "after": None}
+        positions = {entry["page"]: index for index, entry in enumerate(entries)}
+        visible_count = 30
+        if is_line_review:
+            navigation = ctk.CTkFrame(toolbar, fg_color="transparent")
+            navigation.grid(row=0, column=1, padx=5, pady=8)
+            for step, symbol in ((-1, "<"), (1, ">")):
+                ctk.CTkButton(navigation, text=symbol, width=32, height=28, command=lambda delta=step: move(delta)).pack(side="left", padx=2)
+            go_to = ctk.CTkEntry(navigation, width=65, height=28)
+            go_to.pack(side="left", padx=2)
+            go_to.bind("<Return>", lambda _event: jump())
+
+        def follow(entry):
+            nonlocal selected
+            selected = positions[entry["page"]]
+            if is_line_review and not self._busy:
+                if self._page_index != entry["page"] - 1:
+                    self._sync_page_from_ui()
+                    self._load_page_into_ui(entry["page"] - 1)
+                go_to.delete(0, "end")
+                go_to.insert(0, str(entry["page"]))
+
+        def move(step):
+            if not entries:
+                return
+            stride = visible_count if mode.get() == all_label else 1
+            follow(entries[max(0, min(len(entries) - 1, selected + step * stride))])
+            refresh()
+
+        def jump():
+            try:
+                entry = entries[positions[int(go_to.get())]]
+            except (KeyError, ValueError, IndexError):
+                dialog.bell()
+                return
+            follow(entry)
+            refresh()
+
         def format_time(seconds):
             """Format playback time as minutes:seconds.milliseconds."""
             milliseconds = max(0, int(round(float(seconds or 0) * 1000)))
@@ -5845,6 +6017,7 @@ class App(ctk.CTk):
                 stop_playback()
                 return
             stop_playback()
+            follow(entry)
             self._play_audio(audio)
             active["page"] = entry.get("page")
             state["frame"].configure(fg_color=self._c("card_raised"))
@@ -5882,7 +6055,8 @@ class App(ctk.CTk):
             target = max(0.0, min(float(value), duration))
             state["elapsed"].configure(text=format_time(target))
             if active["page"] != entry.get("page"):
-                self._stop_playback()
+                stop_playback()
+                follow(entry)
                 self._play_audio(entry.get("audio"))
                 active["page"] = entry.get("page")
                 state["frame"].configure(fg_color=self._c("card_raised"))
@@ -5893,6 +6067,8 @@ class App(ctk.CTk):
             except Exception:
                 pass
         def regenerate(entry, state):
+            if self._busy:
+                return
             text = state["editor"].get("1.0", "end-1c").strip()
             if not text:
                 messagebox.showwarning(APP_NAME, self._t("empty"), parent=dialog)
@@ -5934,18 +6110,25 @@ class App(ctk.CTk):
                 self._replace_textbox(text)
                 self._on_generate()
                 return
-            entry["text"] = normalize_for_tts(clean_text(text))
             page = int(entry.get("page", 1))
-            if self._pages and page <= len(self._pages):
-                self._pages[page - 1].text = text
-            if self._busy:
+            cleaned = normalize_for_tts(clean_text(text))
+            if not cleaned:
+                messagebox.showwarning(APP_NAME, self._t("empty"), parent=dialog)
+                return
+            follow(entry)
+            stop_playback()
+            try:
+                filename = (
+                    line_audio_stem(page, cleaned, max(3, len(str(len(self._pages)))))
+                    if is_line_review else f"page_{page:03d}"
+                )
+                output = self._page_preview_output(filename)
+            except OSError as exc:
+                self._show_generation_failure({"error": str(exc)})
                 return
             self._busy = True
             self._cancel_event = threading.Event()
             self._set_busy_ui(True)
-            out_dir = self._batch_dir or tempfile.mkdtemp(prefix="edgetts_review_")
-            self._batch_dir = out_dir
-            output = os.path.join(out_dir, f"{'line' if self._batch_mode == 'line' else 'page'}_{page:03d}.mp3")
             cfg = self._build_cfg()
             def worker():
                 try:
@@ -5954,19 +6137,35 @@ class App(ctk.CTk):
                         on_log=lambda msg: self._ui_q.put(("log", msg)),
                         on_progress=lambda p, w: None,
                     )
-                    result = engine.generate(entry["text"], output, cfg)
+                    result = engine.generate(cleaned, output, cfg)
                     result["timeline"] = getattr(engine, "timeline", None)
-                    result["text"] = entry["text"]
+                    result["text"] = cleaned
+                    result["source_text"] = text
                 except Exception as exc:
                     result = {"status": "error", "error": str(exc)}
                 self._ui_q.put(("result_row_done", page, result))
             threading.Thread(target=worker, daemon=True).start()
         def refresh():
+            nonlocal entries, positions, selected
+            stop_playback()
+            if is_line_review:
+                current = entries[selected]["page"] if entries else None
+                entries = sorted(self._generated_pages.values(), key=lambda entry: entry["page"])
+                positions = {entry["page"]: index for index, entry in enumerate(entries)}
+                selected = positions.get(current, 0)
+                if entries:
+                    go_to.delete(0, "end")
+                    go_to.insert(0, str(entries[selected]["page"]))
             for child in table.winfo_children():
                 if int(child.grid_info().get("row", 0)) > 0:
                     child.destroy()
             row_state.clear()
-            visible = entries if mode.get() == all_label else entries[:1]
+            table._parent_canvas.yview_moveto(0)
+            if mode.get() == all_label:
+                offset = selected // visible_count * visible_count
+                visible = entries[offset:offset + visible_count] if is_line_review else entries
+            else:
+                visible = entries[selected:selected + 1]
             summary.configure(text=f"{len(entries)} {'条目' if self._language != 'en' else 'items'}")
             for row_no, entry in enumerate(visible, 1):
                 frame = ctk.CTkFrame(table, fg_color=self._c("card"), corner_radius=8, border_width=1, border_color=self._c("border"))
@@ -5977,6 +6176,8 @@ class App(ctk.CTk):
                 editor = ctk.CTkTextbox(frame, height=72, wrap="word", fg_color=self._c("field"), border_width=1, border_color=self._c("border"), text_color=self._c("text"), font=self._font(size=12))
                 editor.grid(row=0, column=1, sticky="ew", padx=6, pady=8)
                 editor.insert("1.0", entry.get("text", ""))
+                if is_line_review:
+                    editor.bind("<FocusIn>", lambda _event, e=entry: follow(e))
                 ctk.CTkLabel(frame, text=timeline_text(entry), justify="left", anchor="nw", wraplength=360, text_color=self._c("muted"), font=self._font(size=11)).grid(row=0, column=2, sticky="new", padx=8, pady=10)
                 actions = ctk.CTkFrame(frame, fg_color="transparent"); actions.grid(row=0, column=3, sticky="nsew", padx=8, pady=8)
                 duration = entry_duration(entry)
@@ -5996,8 +6197,22 @@ class App(ctk.CTk):
                     widget.bind("<Leave>", lambda _e, f=frame: f.configure(fg_color=self._c("card")))
         self._result_preview_refresh = refresh
         switch.configure(command=lambda _value: refresh())
-        ctk.CTkButton(dialog, text=self._t("result_close"), width=100, height=34, fg_color=self._c("surface_alt"), hover_color=self._c("card_raised"), border_width=1, border_color=self._c("accent"), text_color=self._c("accent"), command=lambda: (stop_playback(), dialog.destroy())).grid(row=3, column=0, sticky="e", padx=20, pady=(0, 14))
+
+        def close_review():
+            stop_playback()
+            if self._result_preview_refresh is refresh:
+                self._result_preview_refresh = None
+                self._result_preview_close = None
+            dialog.destroy()
+
+        self._result_preview_close = close_review
+        dialog.protocol("WM_DELETE_WINDOW", close_review)
+        ctk.CTkButton(dialog, text=self._t("result_close"), width=100, height=34, fg_color=self._c("surface_alt"), hover_color=self._c("card_raised"), border_width=1, border_color=self._c("accent"), text_color=self._c("accent"), command=close_review).grid(row=3, column=0, sticky="e", padx=20, pady=(0, 14))
         refresh()
+
+    def _close_result_preview(self):
+        if self._result_preview_close:
+            self._result_preview_close()
 
     def _on_result_row_done(self, page, result):
         self._busy = False
@@ -6026,6 +6241,10 @@ class App(ctk.CTk):
             entry["audio"] = result.get("path") or entry.get("audio")
             entry["timeline"] = result.get("timeline")
             entry["text"] = result.get("text") or entry.get("text")
+            if self._pages and 0 < page <= len(self._pages) and "source_text" in result:
+                self._pages[page - 1].text = result["source_text"]
+                if self._page_index == page - 1:
+                    self._load_page_into_ui(page - 1)
             self._generated_path = entry.get("audio")
             self._generated_timeline = entry.get("timeline")
             self.log(f"[结果] 第 {page} 条已重新生成。")
@@ -6097,8 +6316,23 @@ class App(ctk.CTk):
     def _on_stop(self):
         self.log("[任务] 正在停止…")
         self._cancel_event.set()
+        self._pause_event.set()
+        self._btn_pause.configure(state="disabled")
         self._stop_playback()
         self._status_label.configure(text=self._t("stopped"), text_color="#e0af68")
+
+    def _on_task_pause_toggle(self):
+        if not self._line_batch_running or self._cancel_event.is_set():
+            return
+        self._task_paused = not self._task_paused
+        if self._task_paused:
+            self._pause_event.clear()
+            self._btn_pause.configure(text=self._t("resume_task"))
+            self._status_label.configure(text=self._t("pause_pending"))
+        else:
+            self._pause_event.set()
+            self._btn_pause.configure(text=self._t("pause_task"))
+            self._status_label.configure(text=self._t("line_dub"))
 
     # ============================================================ 播放
 
@@ -7411,6 +7645,15 @@ class App(ctk.CTk):
             self._hide_stall_notice()
         self._btn_generate.configure(state="disabled" if busy else "normal")
         self._btn_stop.configure(state="normal" if busy else "disabled")
+        self._btn_pause.configure(
+            state="normal" if busy and self._line_batch_running else "disabled",
+            text=self._t("pause_task"),
+        )
+        if self._line_batch_running:
+            self._textbox.configure(state="disabled")
+            self._btn_pause.grid()
+        else:
+            self._btn_pause.grid_remove()
         if self._mode_selector is not None:
             self._mode_selector.configure(state="disabled" if busy else "normal")
         if self._btn_import is not None:
@@ -7434,6 +7677,7 @@ class App(ctk.CTk):
     def _on_close(self):
         self._persist_ui_settings()
         self._cancel_event.set()
+        self._pause_event.set()
         self._stop_voice_preview()
         self._stop_playback()
         self._cleanup_batch()
