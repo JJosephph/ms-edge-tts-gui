@@ -1,5 +1,9 @@
 # Release Notes
 
+## v1.7.5
+
+- 跟随 edge-tts 库升级。
+
 ## v1.7.4
 
 本次更新同时覆盖 Python 桌面客户端与新版 WebView2 客户端，升级并实测

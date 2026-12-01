@@ -1,4 +1,4 @@
-edge-tts==7.4.1
+edge-tts==7.4.2
 customtkinter>=5.2
 pygame>=2.5
 python-docx>=1.1

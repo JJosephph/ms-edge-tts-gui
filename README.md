@@ -86,6 +86,10 @@
 
 **Edge TTS 语音合成助手**是一款免费、开源的 Windows 桌面软件（GPL-3.0-or-later，开发者 WangYufan）。它把文章、脚本和字幕文稿合成为自然的 MP3 音频，不需要 API Key。软件提供**普通、逐页、逐行**三种工作模式，并支持独立句间停顿、行末真实静音、SRT 字幕、时间轴 JSON、逐句试听高亮、可拖动播放进度和批量 ZIP 导出。界面可随时切换中文和 English，适合旁白制作、视频剪辑、跟读学习和批量配音。
 
+### v1.7.5 更新亮点
+
+- 跟随 edge-tts 库升级。
+
 ### v1.7.4 更新亮点
 
 - **跟进 edge-tts 上游修复**：依赖锁定为 `edge-tts 7.4.1`。每次开发和打包前会核对 PyPI 正式版；依赖升级后，打包流程会先通过中英文、长文和连续生成实测微软在线 TTS。
@@ -284,7 +288,7 @@ lines_archive.zip
 
 The project is designed as a general-purpose open-source tool with three focused work modes: **Normal** mode for one complete text box, **Page** mode for `[分页]`-separated document batches, and **Line** mode for one audio file per non-empty line. Normal mode also includes an embedded **Batch Upload** workspace: paste text as before, or drop/select multiple files, configure each row independently, generate all files, and export a ZIP. It also supports independent sentence pauses in milliseconds, optional SRT subtitles, timeline JSON, live sentence highlighting, example TXT files, and ZIP export for page, line, or file batches. A **Language → Gender → Voice** cascading picker covers hundreds of voices, while service reachability checks, proxy-aware diagnostics, retry controls, and a non-blocking stall notice help with real-world network conditions.
 
-**v1.7.4 highlights:** The pinned `edge-tts 7.4.1` package is checked against PyPI before development builds, and release packaging runs live English, Chinese, long-text, and consecutive Microsoft synthesis checks. Microsoft can still return HTTP 429; the client retries temporary service failures.
+**v1.7.5 highlights:** Follows the latest edge-tts library release.
 
 **v1.7.2 highlights:** Update checks now prefer GitHub's official release redirect instead of consuming the rate-limited API on every launch. Final HTTP 429 notices use a calm yellow warning, release builds run the full test suite first, and the dependency floor then followed `edge-tts>=7.3.0`.
 
