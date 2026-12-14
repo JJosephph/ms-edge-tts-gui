@@ -12,6 +12,8 @@
 """
 
 import asyncio
+import hashlib
+import math
 import os
 import queue
 import random
@@ -233,6 +235,56 @@ SENTENCE_ABBREVIATIONS = {
     "vs", "cf", "e.g", "i.e", "etc",
 }
 
+_TIMELINE_CHARS = str.maketrans(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZ‘’‛′“”‟″–—",
+    "abcdefghijklmnopqrstuvwxyz" + "'" * 4 + '"' * 4 + "--",
+)
+
+
+def timeline_text_ranges(source: str, sentences: list) -> list[tuple[int, int]]:
+    """Match in reading order, retaining source offsets for the editor and JSON."""
+    positions = [i for i, char in enumerate(source) if not char.isspace()]
+    projection = "".join(source[i] for i in positions).translate(_TIMELINE_CHARS)
+    ranges = []
+    cursor = 0
+    previous = 0.0
+    for index, row in enumerate(sentences):
+        if not isinstance(row, dict) or row.get("index", index) != index:
+            return []
+        try:
+            start, end = float(row["start"]), float(row["end"])
+        except (KeyError, TypeError, ValueError, OverflowError):
+            return []
+        if (not math.isfinite(start) or not math.isfinite(end) or start < 0
+                or end <= start or start + 0.05 < previous):
+            return []
+        text = row.get("text")
+        if not isinstance(text, str):
+            return []
+        key = "".join(text.split()).translate(_TIMELINE_CHARS)
+        at = projection.find(key, cursor)
+        if not key or at < 0:
+            return []
+        cursor = at + len(key)
+        ranges.append((positions[at], positions[cursor - 1] + 1))
+        previous = start
+    return ranges
+
+
+def restore_timeline_text(timeline: Optional[dict], source: str) -> Optional[dict]:
+    """Restore source punctuation and case without changing any audio boundaries."""
+    if not timeline or not timeline.get("sentences"):
+        return timeline
+    rows = timeline["sentences"]
+    ranges = timeline_text_ranges(source, rows)
+    if not ranges:
+        return timeline
+    restored = []
+    for row, (start, end) in zip(rows, ranges):
+        text = " ".join(source[start:end].split())
+        restored.append({**row, "text": text, "word_count": count_spoken_words(text)})
+    return {**timeline, "sentences": restored}
+
 
 def _has_spoken_content(text: str) -> bool:
     return bool(re.search(r"[\w\u4e00-\u9fff]", text or "", flags=re.UNICODE))
@@ -259,9 +311,7 @@ def split_reading_sentences(text: str) -> list:
                 i += 1
                 continue
             end = i + 1
-            while end < len(value) and value[end] in ".!?\u3002\uff01\uff1f":
-                end += 1
-            while end < len(value) and value[end] in "\"')\u2019\u201d\u300d\u3011]":
+            while end < len(value) and value[end] in ".!?。！？\"')]}’”」』】）》":
                 end += 1
             sentence = value[start:end].strip()
             if sentence and _has_spoken_content(sentence):
@@ -1338,6 +1388,11 @@ class TTSEngine:
                 self.timeline["audio_duration"] = round(
                     audio_duration_seconds(final_path), 4
                 )
+                self.timeline["timing_basis"] = "mp3-frames-v2"
+                self.timeline["source_sha256"] = hashlib.sha256(
+                    spoken_text.encode("utf-8")
+                ).hexdigest()
+                self.timeline = restore_timeline_text(self.timeline, spoken_text)
             self.on_progress(100, written)
             return "done"
 

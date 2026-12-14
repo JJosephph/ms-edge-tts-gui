@@ -53,6 +53,9 @@ from tts_engine import (
     insert_sentence_pause_directives,
     list_tts_voices,
     probe_network,
+    parse_pause_directives,
+    restore_timeline_text,
+    timeline_text_ranges,
     timeline_to_srt,
     validate_pause_ms,
 )
@@ -102,7 +105,7 @@ from page_import import (
 )
 
 APP_NAME = "Edge TTS 语音合成助手"
-APP_VERSION = "1.7.6"
+APP_VERSION = "1.7.7"
 DEVELOPER = "WangYufan"
 DEVELOPER_QQ = "1471056247"
 REPOSITORY_URL = "https://github.com/JJosephph/ms-edge-tts-gui"
@@ -147,6 +150,13 @@ PREVIEW_FILENAME = "edge_tts_preview.mp3"
 BATCH_ITEM_DELAY = 1.5        # 批量配音每项之间的间隔，避免连续请求被服务端限流
 BATCH_RETRY_COOLDOWN = 8.0    # 一轮失败后整体重试前的冷却时间
 BATCH_RATE_LIMIT_COOLDOWN = 20.0  # 命中 429 限流后重试失败项前的更长冷却时间
+
+
+def classic_timeline(timeline: dict | None, raw_text: str) -> dict | None:
+    if not timeline or not timeline.get("sentences"):
+        return timeline
+    display_text, _ = parse_pause_directives(clean_text(raw_text))
+    return restore_timeline_text(timeline, display_text)
 
 
 def line_batch_directory(cache: str, pages, cfg: TTSConfig) -> Path:
@@ -3923,7 +3933,9 @@ class App(ctk.CTk):
             path = result["path"]
             self._generated_path = path
             self._generated_text = generated_text
-            self._generated_timeline = result.get("timeline")
+            self._generated_timeline = classic_timeline(
+                result.get("timeline"), self._textbox.get("1.0", "end-1c")
+            )
             if self._pages:
                 page = self._pages[self._page_index]
                 self._generated_pages[self._page_index + 1] = {
@@ -3933,7 +3945,7 @@ class App(ctk.CTk):
                     "text": generated_text,
                     "note": page.note,
                     "audio": path,
-                    "timeline": result.get("timeline"),
+                    "timeline": self._generated_timeline,
                 }
             size_kb = os.path.getsize(path) / 1024 if os.path.exists(path) else 0
             self._progress.set(1.0)
@@ -5132,7 +5144,7 @@ class App(ctk.CTk):
                         ),
                     )
                     result = engine.generate(text, str(audio), cfg)
-                    timeline = getattr(engine, "timeline", None)
+                    timeline = classic_timeline(getattr(engine, "timeline", None), page.text)
                     if result.get("status") == "done" and is_line:
                         write_line_checkpoint(audio, timeline)
                 except Exception as exc:  # noqa: BLE001
@@ -5450,7 +5462,9 @@ class App(ctk.CTk):
             if item.status == "done":
                 item.progress = 100.0
                 item.output_path = result.get("audio") or item.output_path
-                item.timeline = result.get("timeline")
+                item.timeline = classic_timeline(
+                    result.get("timeline"), result.get("source_text") or parse_tts_header(item.raw_text).text
+                )
                 item.text = result.get("text") or item.text
                 item.error = ""
             else:
@@ -5634,6 +5648,11 @@ class App(ctk.CTk):
                         "audio": arcname if has_audio else None,
                         "timeline": entry.get("timeline"),
                     }
+                    if self._timeline_enabled and has_audio and item["timeline"]:
+                        archive.writestr(
+                            base_name + ".timeline.json",
+                            json.dumps(item["timeline"], ensure_ascii=False, indent=2),
+                        )
                     if self._srt_enabled:
                         srt = timeline_to_srt(
                             entry.get("timeline"),
@@ -6100,6 +6119,7 @@ class App(ctk.CTk):
                         result = engine.generate(item.text, output, cfg)
                         result["timeline"] = getattr(engine, "timeline", None)
                         result["text"] = item.text
+                        result["source_text"] = text
                     except Exception as exc:  # noqa: BLE001
                         result = {"status": "error", "error": str(exc)}
                     self._ui_q.put(("result_row_done", file_index + 1, result))
@@ -6223,7 +6243,9 @@ class App(ctk.CTk):
                 item.status = "done"
                 item.progress = 100.0
                 item.output_path = result.get("path") or item.output_path
-                item.timeline = result.get("timeline")
+                item.timeline = classic_timeline(
+                    result.get("timeline"), result.get("source_text") or parse_tts_header(item.raw_text).text
+                )
                 item.text = result.get("text") or item.text
                 item.error = ""
                 self._refresh_file_batch_tree()
@@ -6239,7 +6261,9 @@ class App(ctk.CTk):
         entry = self._generated_pages.get(page)
         if result.get("status") == "done" and entry:
             entry["audio"] = result.get("path") or entry.get("audio")
-            entry["timeline"] = result.get("timeline")
+            entry["timeline"] = classic_timeline(
+                result.get("timeline"), result.get("source_text") or result.get("text", "")
+            )
             entry["text"] = result.get("text") or entry.get("text")
             if self._pages and 0 < page <= len(self._pages) and "source_text" in result:
                 self._pages[page - 1].text = result["source_text"]
@@ -6289,7 +6313,7 @@ class App(ctk.CTk):
                     path += ".zip"
                 base_name = os.path.basename(os.path.splitext(path)[0])
                 with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
-                    archive.write(self._generated_path, arcname=os.path.basename(self._generated_path))
+                    archive.write(self._generated_path, arcname=base_name + ".mp3")
                     if self._timeline_enabled:
                         archive.writestr(
                             base_name + ".timeline.json",
@@ -6701,22 +6725,13 @@ class App(ctk.CTk):
             pass
 
     def _build_highlight_ranges(self):
-        """把时间轴句子映射到文本框中的位置（尽力而为，找不到就跳过）。"""
-        ranges = []
-        if not self._generated_timeline:
-            return ranges
-        try:
-            for entry in self._generated_timeline.get("sentences", []):
-                text = entry.get("text", "")
-                if not text:
-                    continue
-                start = self._textbox.search(text, "1.0", stopindex="end")
-                if start:
-                    end = f"{start}+{len(text)}c"
-                    ranges.append((entry.get("index", 0), start, end))
-        except Exception:  # noqa: BLE001
-            pass
-        return ranges
+        """按每日灵粮的规范化顺序匹配，将时间轴句子映射回原文位置。"""
+        source = self._textbox.get("1.0", "end-1c")
+        sentences = (self._generated_timeline or {}).get("sentences", [])
+        return [
+            (index, f"1.0+{start}c", f"1.0+{end}c")
+            for index, (start, end) in enumerate(timeline_text_ranges(source, sentences))
+        ]
 
     def _tick_highlight(self):
         self._highlight_after = None
