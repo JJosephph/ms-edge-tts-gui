@@ -6737,7 +6737,7 @@ class App(ctk.CTk):
             pass
 
     def _build_highlight_ranges(self):
-        """按每日灵粮的规范化顺序匹配，将时间轴句子映射回原文位置。"""
+        """按顺序匹配规范化后的文本，将时间轴句子映射回原文位置。"""
         source = self._textbox.get("1.0", "end-1c")
         sentences = (self._generated_timeline or {}).get("sentences", [])
         return [
