@@ -25,10 +25,21 @@ License. Those existing grants are not revoked by this license change.
 The current default branch and future releases use GPL-3.0-or-later.
 
 Third-party components:
-This project depends on third-party Python packages listed in
-requirements.txt and requirements-dev.txt. Those components remain
-under their own licenses. See each dependency's distribution for
-its complete license and notice terms.
+This program uses edge-tts by rany and contributors. The library and
+its use are covered by GNU LGPL version 3 only, except edge_tts/srt.py
+(MIT, Copyright 2014-2023 Christopher Down and 2025- rany).
+It also uses pygame (LGPL 2.1), lameenc (LGPL 3 or later) and the LAME
+MP3 encoder (GNU Library GPL, see its COPYING and individual headers).
+You may modify these libraries and reverse engineer for debugging
+such modifications. See THIRD_PARTY_NOTICES.md, LICENSE (GPLv3),
+licenses/edge-tts.LICENSE.txt (LGPLv3 and MIT) and BUILDING.md.
+In packaged builds open "Licenses" in the footer for the license
+directory. See the matching release for source and rebuild materials:
+https://github.com/JJosephph/ms-edge-tts-gui/releases
+
+本程序使用 edge-tts（LGPLv3，仅 srt.py 为 MIT）、pygame、lameenc
+及 LAME。允许修改上述库及为调试这些修改进行逆向工程。请在软件
+底部打开“许可证”查看 GPL、LGPL、版权声明、源码和重新构建说明。
 
 Optional local Chinese voices:
 Kokoro-82M-v1.1-zh

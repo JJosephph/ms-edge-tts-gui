@@ -42,13 +42,17 @@ if errorlevel 1 exit /b 1
 powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\prepare_model.ps1"
 if errorlevel 1 exit /b 1
 
- echo Building application directory...
-".venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean --onedir --windowed --name "EdgeTTSGui" --icon "assets\app.ico" --version-file "version_info.txt" --add-data "assets\app.ico;assets" --add-data "vendor\models\kokoro-v1.1-zh;models\kokoro-v1.1-zh" --collect-all tkinterdnd2 --collect-all sherpa_onnx --hidden-import docx --hidden-import pypdf --hidden-import miniaudio --hidden-import lameenc --hidden-import cffi --hidden-import _cffi_backend app.py
+echo Preparing licenses and source materials...
+".venv\Scripts\python.exe" -m scripts.prepare_notices
+if errorlevel 1 exit /b 1
+
+echo Building application directory...
+".venv\Scripts\python.exe" -m scripts.freeze_windows directory
 if errorlevel 1 exit /b 1
 if not exist "dist\EdgeTTSGui\EdgeTTSGui.exe" exit /b 1
 
  echo Building portable executable...
-".venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean --onefile --windowed --name "EdgeTTSGui-Portable" --icon "assets\app.ico" --version-file "version_info.txt" --add-data "assets\app.ico;assets" --collect-all tkinterdnd2 --collect-all sherpa_onnx --hidden-import docx --hidden-import pypdf --hidden-import miniaudio --hidden-import lameenc --hidden-import cffi --hidden-import _cffi_backend app.py
+".venv\Scripts\python.exe" -m scripts.freeze_windows portable
 if errorlevel 1 exit /b 1
 if not exist "dist\EdgeTTSGui-Portable.exe" exit /b 1
 
@@ -62,4 +66,6 @@ if errorlevel 1 exit /b 1
 echo Build complete.
 echo Installer: dist\EdgeTTSGui-Setup.exe
 echo Portable:  dist\EdgeTTSGui-Portable.exe
+echo Licenses:  dist\Third-Party-Licenses.zip
+echo Sources:   dist\Source-Materials.zip
 echo Checksums: dist\SHA256SUMS.txt

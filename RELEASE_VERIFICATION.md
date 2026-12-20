@@ -32,10 +32,24 @@ Windows PowerShell：
 ```powershell
 Get-FileHash .\EdgeTTSGui-Setup.exe -Algorithm SHA256
 Get-FileHash .\EdgeTTSGui-Portable.exe -Algorithm SHA256
+Get-FileHash .\Third-Party-Licenses.zip -Algorithm SHA256
+Get-FileHash .\Source-Materials.zip -Algorithm SHA256
 ```
 
 把结果与 Release 中的 `SHA256SUMS.txt` 对照。大小写不敏感，但哈希值
 必须完全一致。
+
+## 第三方许可与源码
+
+对采用新发布流程的版本，确认安装版和便携版的“许可证与源码”入口能打开
+`legal` 目录，并能查阅 `NOTICE`、`THIRD_PARTY_NOTICES.md`、`LICENSE`、
+`licenses/`、`SOURCES.txt`、`VERSIONS.txt` 和 `BUILDING.md`。便携版退出时
+会清理临时目录，需要保留副本时请下载 `Third-Party-Licenses.zip`。
+
+核对原生 DLL、字体、模型和构建日志；升级依赖时复核内嵌库版本、许可和补丁。
+从 `Source-Materials.zip` 解压后按 [BUILDING.md](BUILDING.md) 验证可替换库并
+重新打包。官网及镜像发布二进制时，在下载处同时给出同版两个 ZIP 的链接。
+旧版本应单独按历史构建记录匹配，不要把新版附件标成旧版源码。
 
 ## GitHub 构建来源证明
 

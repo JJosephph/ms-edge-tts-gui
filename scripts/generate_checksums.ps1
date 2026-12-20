@@ -2,7 +2,8 @@ $ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
 $files = @(
-    (Join-Path $root "dist\EdgeTTSGui\EdgeTTSGui.exe"),
+    (Join-Path $root "dist\Third-Party-Licenses.zip"),
+    (Join-Path $root "dist\Source-Materials.zip"),
     (Join-Path $root "dist\EdgeTTSGui-Portable.exe"),
     (Join-Path $root "dist\EdgeTTSGui-Setup.exe")
 )

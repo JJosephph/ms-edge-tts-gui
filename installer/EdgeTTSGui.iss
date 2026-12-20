@@ -66,7 +66,12 @@ Source: "..\RELEASE_VERIFICATION.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
+Name: "{autoprograms}\{#MyAppName} - {cm:LegalFolder}"; Filename: "{app}\_internal\legal"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+
+[CustomMessages]
+chinesesimp.LegalFolder=许可证与源码
+english.LegalFolder=Licenses and source
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent

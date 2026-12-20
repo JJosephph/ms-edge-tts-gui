@@ -53,11 +53,14 @@ jobs:
           echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
           sed -i "s/APP_VERSION = .*/APP_VERSION = \"$VERSION\"/" app.py
 
+      - name: 准备第三方许可和源码材料
+        run: python -m scripts.prepare_notices
+
       - name: PyInstaller 打包（目录版，供安装器使用）
-        run: pyinstaller --noconfirm --clean --onedir --windowed --name EdgeTTSGui --icon assets/app.ico --add-data "assets/app.ico;assets" --add-data "vendor/models/kokoro-v1.1-zh;models/kokoro-v1.1-zh" --collect-all tkinterdnd2 --collect-all sherpa_onnx --hidden-import docx --hidden-import pypdf --hidden-import miniaudio --hidden-import lameenc --hidden-import cffi --hidden-import _cffi_backend app.py
+        run: python -m scripts.freeze_windows directory
 
       - name: PyInstaller 打包（便携单文件版）
-        run: pyinstaller --noconfirm --clean --onefile --windowed --name EdgeTTSGui-Portable --icon assets/app.ico --add-data "assets/app.ico;assets" --collect-all tkinterdnd2 --collect-all sherpa_onnx --hidden-import docx --hidden-import pypdf --hidden-import miniaudio --hidden-import lameenc --hidden-import cffi --hidden-import _cffi_backend app.py
+        run: python -m scripts.freeze_windows portable
 
       - name: 安装 Inno Setup
         run: choco install innosetup -y --no-progress
@@ -91,6 +94,9 @@ jobs:
           } else {
             $body = "Release v$version"
           }
+          $base = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/releases/download/$env:GITHUB_REF_NAME"
+          $body += "`n`n本程序使用 edge-tts (LGPLv3，字幕模块 MIT)、pygame (LGPL 2.1)、lameenc (LGPLv3+) 和 LAME (LGPL)。"
+          $body += "`n`n[对应版本源码与重建说明 / Source and rebuild instructions]($base/Source-Materials.zip) · [第三方许可 / Licenses]($base/Third-Party-Licenses.zip)"
           Set-Content -Path release_body.md -Value $body -Encoding utf8
 
       - name: 上传到 Release
@@ -98,7 +104,8 @@ jobs:
         with:
           body_path: release_body.md
           files: |
-            dist/EdgeTTSGui/EdgeTTSGui.exe
+            dist/Third-Party-Licenses.zip
+            dist/Source-Materials.zip
             dist/EdgeTTSGui-Portable.exe
             dist/EdgeTTSGui-Setup.exe
             dist/SHA256SUMS.txt

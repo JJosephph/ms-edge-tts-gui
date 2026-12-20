@@ -801,7 +801,8 @@ class App(ctk.CTk):
         "pause_pending": {"zh": "当前行完成后暂停", "en": "Pausing after this line"},
         "task_paused": {"zh": "逐行配音已暂停", "en": "Line dubbing paused"},
         "log": {"zh": "活动日志", "en": "Activity log"},
-        "footer": {"zh": "免费开源软件 · GPL-3.0-or-later · Powered by Microsoft Edge TTS", "en": "Free open-source software · GPL-3.0-or-later · Powered by Microsoft Edge TTS"},
+        "footer": {"zh": "免费开源 · GPL-3.0-or-later · edge-tts (LGPLv3)", "en": "Open source · GPL-3.0-or-later · edge-tts (LGPLv3)"},
+        "licenses": {"zh": "许可证与源码", "en": "Licenses & source"},
         "repository": {"zh": "仓库：", "en": "Repo: "},
         "empty": {"zh": "请输入文章内容。", "en": "Please enter some article text."},
         "import_file": {"zh": "导入文件", "en": "Import File"},
@@ -2085,10 +2086,21 @@ class App(ctk.CTk):
     def _build_footer(self):
         footer = ctk.CTkFrame(self, corner_radius=0, fg_color="transparent")
         footer.grid(row=4, column=0, sticky="ew", padx=20, pady=(0, 10))
-        footer.grid_columnconfigure(0, weight=1)
+        footer.grid_columnconfigure(1, weight=1)
         ctk.CTkLabel(footer, text=self._t("footer"), text_color=self._c("muted"), font=self._font(size=11)).grid(row=0, column=0, sticky="w")
+        ctk.CTkButton(
+            footer, text=self._t("licenses"), width=96, height=24,
+            font=self._font(size=11), command=self._open_licenses,
+        ).grid(row=0, column=1, sticky="w", padx=8)
         qq_suffix = f"（QQ {DEVELOPER_QQ}）" if self._language == "zh" else f" (QQ {DEVELOPER_QQ})"
-        ctk.CTkLabel(footer, text=f"{self._t('developer')} · {DEVELOPER}{qq_suffix}  |  {REPOSITORY_DISPLAY}", text_color=self._c("muted"), font=self._font(size=11)).grid(row=0, column=1, sticky="e")
+        ctk.CTkLabel(footer, text=f"{self._t('developer')} · {DEVELOPER}{qq_suffix}  |  {REPOSITORY_DISPLAY}", text_color=self._c("muted"), font=self._font(size=11)).grid(row=0, column=2, sticky="e")
+
+    def _open_licenses(self):
+        directory = resource_path("legal") if getattr(sys, "frozen", False) else resource_path(".")
+        try:
+            os.startfile(str(directory))
+        except (AttributeError, OSError):
+            webbrowser.open(directory.as_uri())
 
     # ============================================================ 事件绑定
 

@@ -279,6 +279,8 @@ lines_archive.zip
 3. 粘贴文章、选择语音、调整语速 / 音量 / 音调，点击“生成音频”合成一次；之后点“试听”播放，或点“保存下载”导出 MP3，全程无需重复合成。
 4. 安装包会标明“免费 · 开源（GPL-3.0-or-later）· 开发者 WangYufan”，支持从 Windows“设置 → 应用”或安装目录中的 `unins000.exe` 卸载。
 
+经典版使用 `edge-tts`（LGPLv3，仅 `srt.py` 为 MIT）、pygame、lameenc 和 LAME。详见[第三方声明](THIRD_PARTY_NOTICES.md)及[源码与替换库说明](BUILDING.md)。采用新打包流程的版本可从软件底部打开“许可证与源码”，或在对应 Release 下载 `Third-Party-Licenses.zip` 和 `Source-Materials.zip`。普通使用只需下载安装版或便携版。
+
 ---
 
 ## English Guide
@@ -391,7 +393,8 @@ Open the [Releases](https://github.com/JJosephph/ms-edge-tts-gui/releases) page 
 | --- | --- | --- | --- |
 | `EdgeTTSGui-Setup.exe` | Installer (Inno Setup) | Most Windows users | Bilingual (中文/English) wizard that states **free & open source (GPL-3.0-or-later)** and **developer WangYufan**; choose any drive/folder; desktop shortcut; **full uninstall support**; Star prompt after install. |
 | `EdgeTTSGui-Portable.exe` | Single-file portable | Take-anywhere / no-install use | Python runtime and libraries bundled in one file; double-click to run; largest download. |
-| `EdgeTTSGui/EdgeTTSGui.exe` | Main launcher of the folder build | Advanced / manual deployment | Small 5 MB launcher — it needs its sibling `_internal\` folder to run, so treat the whole `EdgeTTSGui\` folder as the package. |
+| `Source-Materials.zip` | Application and library sources | Developers | Includes build scripts, version information and instructions to replace libraries. |
+| `Third-Party-Licenses.zip` | Notices and licenses | Reference | Also accessible from the footer of builds made with this workflow. |
 
 **Which one should I download?** If you are not sure, pick `EdgeTTSGui-Setup.exe` — it installs cleanly and can be uninstalled. `EdgeTTSGui-Portable.exe` is the drop-in no-install choice.
 
@@ -521,13 +524,15 @@ The script builds:
 dist\EdgeTTSGui\EdgeTTSGui.exe
 dist\EdgeTTSGui-Portable.exe
 dist\EdgeTTSGui-Setup.exe
+dist\Third-Party-Licenses.zip
+dist\Source-Materials.zip
 ```
 
 The installer is generated with Inno Setup and includes the bundled application runtime.
 
 ### GitHub release automation
 
-Pushing a version tag matching `v*` runs `.github/workflows/build-release.yml`. The workflow builds the Windows directory app, the portable EXE, and the Inno Setup installer, then uploads them to a GitHub Release.
+Pushing a version tag matching `v*` runs `.github/workflows/build-release.yml`. The workflow builds the directory app for Inno Setup and publishes the installer, portable EXE, notices, source materials and checksums. The standalone launcher from the directory build needs `_internal` and is not distributed separately.
 
 ```bash
 git tag v1.4.1
@@ -550,6 +555,10 @@ Issues, feature requests, and pull requests are welcome. If this project helps y
 Released under the [GNU General Public License v3.0 or later](LICENSE)
 (`GPL-3.0-or-later`). The English [LICENSE](LICENSE) text is authoritative;
 [LICENSE.zh.txt](LICENSE.zh.txt) is a Chinese reference only.
+
+The application uses edge-tts (LGPL-3.0-only, except `srt.py` under MIT).
+See [third-party notices](THIRD_PARTY_NOTICES.md) and
+[source and relinking instructions](BUILDING.md).
 
 Version note: releases up to and including `v1.7.0` were published under
 the MIT License. Existing MIT grants for those versions are not revoked.
